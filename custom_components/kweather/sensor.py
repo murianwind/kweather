@@ -174,7 +174,7 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
     def device_info(self):
         """Return information about the device."""
         return {
-            "identifiers": {(DOMAIN,)},
+            "identifiers": {(DOMAIN, "living_jisu")},
             "name": 'K-Weather 생활지수',
             "sw_version": SW_VERSION,
             "manufacturer": MANUFAC,
