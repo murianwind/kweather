@@ -144,3 +144,23 @@ async def test_removed_device_comes_back_after_reload(
     restored = device_registry.async_get_device(identifiers={CURRENT_DEVICE})
     assert restored is not None
     assert len(_kweather_entities(hass, restored.id)) == len(_ITEMS)
+
+
+async def test_unload_and_setup_again(hass: HomeAssistant, aioclient_mock) -> None:
+    """Scenario: 통합을 언로드했다가 다시 설정하면 센서가 다시 등록된다."""
+    entry = await _given_kweather_is_set_up(hass, aioclient_mock)
+
+    # When 통합을 언로드한다
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Then 오류 없이 언로드된다
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+    # When 다시 설정한다
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Then 다시 로드되고 센서 12개가 등록된다
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(hass.states.async_entity_ids("sensor")) == len(_ITEMS)
