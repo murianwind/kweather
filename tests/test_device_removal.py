@@ -4,8 +4,8 @@
   지금 쓰는 기기와, 식별자가 바뀌기 전에 남은 옛 기기 모두 지울 수 있다.
   지운 기기는 통합을 다시 불러오면 다시 만들어진다.
 """
-from homeassistant.components.websocket_api import const as ws_const
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -16,7 +16,13 @@ from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
 
 AREA = "01"
 CURRENT_DEVICE = (DOMAIN, "living_jisu")
+# cf9a62b 이전 sensor.py의 device_info가 쓰던 식별자 {(DOMAIN,)} 그대로다.
 OLD_DEVICE = (DOMAIN,)
+
+# HA 2026.9에서 config/device_registry/remove가 생기고
+# remove_config_entry는 2027.9 제거 예정으로 남았다.
+# 두 명령 모두 통합의 async_remove_config_entry_device를 거친다.
+HAS_REMOVE_COMMAND = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 9)
 
 
 def _api_response() -> dict:
@@ -49,24 +55,19 @@ async def _given_kweather_is_set_up(hass: HomeAssistant, aioclient_mock) -> Mock
 async def _when_user_removes_device(hass: HomeAssistant, hass_ws_client, entry, device) -> dict:
     """When 사용자가 기기 화면에서 삭제 버튼을 누른다.
 
-    HA 2026.8 이후는 config/device_registry/remove, 그 전은
-    config/device_registry/remove_config_entry 명령을 쓴다.
+    설치된 HA 버전에서 기기 화면이 쓰는 명령을 보낸다.
     """
     client = await hass_ws_client(hass)
-    await client.send_json_auto_id(
-        {"type": "config/device_registry/remove", "device_id": device.id}
-    )
-    response = await client.receive_json()
-    if not response["success"] and response["error"]["code"] == ws_const.ERR_UNKNOWN_COMMAND:
-        await client.send_json_auto_id(
-            {
-                "type": "config/device_registry/remove_config_entry",
-                "config_entry_id": entry.entry_id,
-                "device_id": device.id,
-            }
-        )
-        response = await client.receive_json()
-    return response
+    if HAS_REMOVE_COMMAND:
+        message = {"type": "config/device_registry/remove", "device_id": device.id}
+    else:
+        message = {
+            "type": "config/device_registry/remove_config_entry",
+            "config_entry_id": entry.entry_id,
+            "device_id": device.id,
+        }
+    await client.send_json_auto_id(message)
+    return await client.receive_json()
 
 
 def _kweather_entities(hass: HomeAssistant, device_id: str) -> list:
