@@ -90,6 +90,7 @@ async def test_user_can_remove_current_device(
     device = device_registry.async_get_device(identifiers={CURRENT_DEVICE})
     assert device is not None
     assert len(_kweather_entities(hass, device.id)) == len(_ITEMS)
+    assert len(hass.states.async_entity_ids("sensor")) == len(_ITEMS)
 
     response = await _when_user_removes_device(hass, hass_ws_client, entry, device)
 
@@ -97,6 +98,9 @@ async def test_user_can_remove_current_device(
     assert response["success"], response
     assert device_registry.async_get(device.id) is None
     assert _kweather_entities(hass, device.id) == []
+    # And 센서 상태도 화면에서 사라진다
+    await hass.async_block_till_done()
+    assert hass.states.async_entity_ids("sensor") == []
 
 
 async def test_user_can_remove_old_device_left_by_identifier_change(
