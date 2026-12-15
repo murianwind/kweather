@@ -13,6 +13,7 @@ Windows는 서버 인증서에 적힌 발급자 주소(CA Issuers)에서 중간 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import logging
 import socket
@@ -70,6 +71,10 @@ async def async_is_public_host(host: str) -> bool:
 
     발급자 주소는 아직 검증하지 않은 인증서에서 나오므로, 이 주소로 Home
     Assistant가 내부망 기기에 요청하지 않게 막는다.
+
+    한계: 실제 요청할 때 호스트 이름을 다시 찾으므로, 그 사이에 DNS 응답을
+    바꾸는 공격(DNS 재바인딩)까지는 막지 못한다. 그래도 응답을 쓰지 않는 GET
+    한 번에 그치고, 받은 내용은 신뢰 목록으로 검증할 때만 쓰인다.
     """
     addresses = await async_resolve_addresses(host)
     return bool(addresses) and all(is_public_address(addr) for addr in addresses)
@@ -141,6 +146,9 @@ async def async_fetch_peer_certificate(host: str, port: int = 443) -> x509.Certi
         der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
     finally:
         writer.close()
+        with contextlib.suppress(OSError, TimeoutError):
+            async with asyncio.timeout(FETCH_TIMEOUT):
+                await writer.wait_closed()
     return x509.load_der_x509_certificate(der)
 
 
@@ -183,23 +191,33 @@ async def async_fetch_intermediates(
 ) -> list[x509.Certificate]:
     """서버 인증서의 발급자 주소를 따라가며 중간 인증서를 모은다.
 
-    자체 서명 인증서는 버리고, 최대 MAX_DEPTH번만 요청한다.
+    자체 서명 인증서는 버리고, 최대 MAX_DEPTH 단계까지만 따라간다.
     """
     found: list[x509.Certificate] = []
     current = leaf
     for _ in range(MAX_DEPTH):
-        urls = [url for url in ca_issuer_urls(current) if is_fetchable_url(url)]
-        if not urls:
-            break
-        body = await _async_download(session, urls[0])
-        if body is None:
-            break
-        certs = [cert for cert in parse_certificates(body) if not is_self_signed(cert)]
+        certs = await _async_fetch_issuer(session, current)
         if not certs:
             break
         found.extend(certs)
         current = certs[0]
     return found
+
+
+async def _async_fetch_issuer(
+    session: aiohttp.ClientSession, cert: x509.Certificate
+) -> list[x509.Certificate]:
+    """cert의 발급자 주소를 차례로 시도해 처음 받은 중간 인증서들을 돌려준다."""
+    for url in ca_issuer_urls(cert):
+        if not is_fetchable_url(url):
+            continue
+        body = await _async_download(session, url)
+        if body is None:
+            continue
+        certs = [c for c in parse_certificates(body) if not is_self_signed(c)]
+        if certs:
+            return certs
+    return []
 
 
 async def async_build_completing_context(
