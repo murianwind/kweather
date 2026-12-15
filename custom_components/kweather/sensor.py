@@ -122,8 +122,13 @@ class KWeatherAPI:
 
     async def _async_complete_certificate_chain(self, session, url) -> bool:
         """서버 인증서 검증에 실패했을 때 빠진 중간 인증서를 받아 검증 설정을 만든다."""
-        leaf = await tls.async_fetch_peer_certificate(URL(url).host)
-        context = await tls.async_build_completing_context(self._hass, session, leaf)
+        try:
+            leaf = await tls.async_fetch_peer_certificate(URL(url).host)
+            context = await tls.async_build_completing_context(self._hass, session, leaf)
+        except (OSError, TimeoutError, ValueError) as err:
+            # 원래 인증서 오류가 로그에 남도록 이 단계의 오류는 삼킨다.
+            _LOGGER.debug("[%s] 중간 인증서를 받지 못함: %s", DOMAIN, err)
+            return False
         if context is None:
             return False
         _LOGGER.debug("[%s] 서버가 빠뜨린 중간 인증서를 받아 검증에 더함", DOMAIN)

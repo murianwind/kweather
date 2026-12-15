@@ -13,7 +13,9 @@ Windows는 서버 인증서에 적힌 발급자 주소(CA Issuers)에서 중간 
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
+import socket
 import ssl
 
 import aiohttp
@@ -29,8 +31,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # 발급자 주소를 따라가는 최대 단계 수. 보통 중간 인증서는 1~2단계다.
 MAX_DEPTH = 3
-# 인증서 파일 하나의 최대 크기. 보통 수 KB다.
+# 인증서 파일 하나의 최대 크기. 보통 수 KB다. 이보다 크면 더 읽지 않는다.
 MAX_CERT_BYTES = 64 * 1024
+_READ_CHUNK = 8 * 1024
 # 발급자 주소 요청과 서버 인증서 읽기의 제한 시간(초).
 FETCH_TIMEOUT = 10
 
@@ -38,8 +41,38 @@ _FETCHABLE_SCHEMES = ("http", "https")
 
 
 def is_fetchable_url(url: str) -> bool:
-    """요청해도 되는 발급자 주소인지 확인한다 (http, https만)."""
-    return URL(url).scheme in _FETCHABLE_SCHEMES
+    """요청해도 되는 발급자 주소 형식인지 확인한다 (http, https만)."""
+    parsed = URL(url)
+    return parsed.scheme in _FETCHABLE_SCHEMES and bool(parsed.host)
+
+
+def is_public_address(address: str) -> bool:
+    """인터넷 주소인지 확인한다. 사설·루프백·링크 로컬 주소는 아니다."""
+    try:
+        return ipaddress.ip_address(address).is_global
+    except ValueError:
+        return False
+
+
+async def async_resolve_addresses(host: str) -> list[str]:
+    """호스트 이름을 IP 주소 목록으로 바꾼다. 찾지 못하면 빈 목록."""
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            host, None, type=socket.SOCK_STREAM
+        )
+    except OSError:
+        return []
+    return [info[4][0] for info in infos]
+
+
+async def async_is_public_host(host: str) -> bool:
+    """호스트가 인터넷 주소로만 이어지는지 확인한다.
+
+    발급자 주소는 아직 검증하지 않은 인증서에서 나오므로, 이 주소로 Home
+    Assistant가 내부망 기기에 요청하지 않게 막는다.
+    """
+    addresses = await async_resolve_addresses(host)
+    return bool(addresses) and all(is_public_address(addr) for addr in addresses)
 
 
 def ca_issuer_urls(cert: x509.Certificate) -> list[str]:
@@ -112,17 +145,37 @@ async def async_fetch_peer_certificate(host: str, port: int = 443) -> x509.Certi
 
 
 async def _async_download(session: aiohttp.ClientSession, url: str) -> bytes | None:
+    """발급자 주소에서 인증서 파일을 받는다. 실패하거나 너무 크면 None."""
+    if not await async_is_public_host(URL(url).host):
+        _LOGGER.debug("발급자 주소 %s 는 인터넷 주소가 아니라 요청하지 않음", url)
+        return None
     try:
-        async with asyncio.timeout(FETCH_TIMEOUT), session.get(url) as response:
-            response.raise_for_status()
-            body = await response.read()
+        async with (
+            asyncio.timeout(FETCH_TIMEOUT),
+            session.get(url, allow_redirects=False) as response,
+        ):
+            if response.status != 200:
+                _LOGGER.debug("발급자 주소 %s 응답 상태 %s", url, response.status)
+                return None
+            return await _async_read_limited(response)
     except (aiohttp.ClientError, TimeoutError) as err:
         _LOGGER.debug("발급자 주소 %s 요청 실패: %s", url, err)
         return None
-    if len(body) > MAX_CERT_BYTES:
-        _LOGGER.debug("발급자 주소 %s 응답이 너무 큼: %d 바이트", url, len(body))
+
+
+async def _async_read_limited(response: aiohttp.ClientResponse) -> bytes | None:
+    """본문을 MAX_CERT_BYTES까지만 읽는다. 넘으면 읽기를 멈추고 None."""
+    declared = response.headers.get(aiohttp.hdrs.CONTENT_LENGTH)
+    if declared is not None and declared.isdigit() and int(declared) > MAX_CERT_BYTES:
+        _LOGGER.debug("발급자 주소 응답이 너무 큼: %s 바이트", declared)
         return None
-    return body
+    body = bytearray()
+    async for chunk in response.content.iter_chunked(_READ_CHUNK):
+        body += chunk
+        if len(body) > MAX_CERT_BYTES:
+            _LOGGER.debug("발급자 주소 응답이 %d 바이트를 넘어 읽기를 멈춤", MAX_CERT_BYTES)
+            return None
+    return bytes(body)
 
 
 async def async_fetch_intermediates(
