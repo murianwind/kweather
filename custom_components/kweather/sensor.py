@@ -1,25 +1,15 @@
 """Support for K-Weather Living Jisu Sensors."""
 import logging
 import ssl
-import requests
-import voluptuous as vol
-import async_timeout
 import aiohttp
 from yarl import URL
 
-import homeassistant.helpers.config_validation as cv
-
 from datetime import datetime
-from homeassistant.components.sensor import PLATFORM_SCHEMA
-from homeassistant.const import (CONF_NAME, CONF_MONITORED_CONDITIONS)
-from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.entity import Entity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.util import Throttle
 
 from . import tls
 from .const import (
@@ -28,12 +18,6 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
-    vol.Required(CONF_AREA): cv.string,
-    vol.Optional(CONF_MONITORED_CONDITIONS):
-        vol.All(cv.ensure_list, [vol.In(_ITEMS)]),
-})
 
 async def async_setup_entry(hass, config_entry, async_add_devices):
     """Add a entity from a config_entry."""
@@ -80,7 +64,7 @@ async def async_setup_entry(hass, config_entry, async_add_devices):
     for key in _ITEMS:
        sensors += [ kweatherSensor(coordinator, key) ]
 
-    async_add_devices(sensors, True)
+    async_add_devices(sensors)
 
 
 def _validate_life_index(result) -> None:
@@ -155,10 +139,8 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
         """Pass coordinator to CoordinatorEntity."""
         super().__init__(coordinator)
 
-        dt = datetime.now()
         self._id = id
         self._name = None
-        self._syncdate = dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
     @property
@@ -189,15 +171,6 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
     def unit_of_measurement(self):
         """Return the unit of measurement of this sensor."""
         return ""
-
-
-    async def async_update(self):
-        """Get the latest state of the sensor."""
-        if self.coordinator is None:
-            return
-
-        dt = datetime.now()
-        self._syncdate = dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
     @property
