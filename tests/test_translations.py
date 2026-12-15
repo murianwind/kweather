@@ -38,8 +38,7 @@ HELPER_ABORT_REASONS = {
 }
 
 
-def _abort_reasons_in_flow() -> set[str]:
-    source = (COMPONENT_DIR / "config_flow.py").read_text(encoding="utf-8")
+def _abort_reasons_in(source: str) -> set[str]:
     reasons = set(re.findall(r'async_abort\(\s*reason\s*=\s*"([^"]+)"', source))
     reasons |= {reason for call, reason in HELPER_ABORT_REASONS.items() if call in source}
     return reasons
@@ -52,7 +51,7 @@ def _values(node: dict) -> list:
     return values
 
 
-ABORT_REASONS = _abort_reasons_in_flow()
+ABORT_REASONS = _abort_reasons_in((COMPONENT_DIR / "config_flow.py").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("path", TEXT_FILES, ids=lambda p: p.name)
@@ -78,3 +77,9 @@ def test_translation_has_same_keys_as_strings(path: Path) -> None:
 def test_no_text_is_empty(path: Path) -> None:
     """Scenario: 화면에 보일 문구는 비어 있지 않다."""
     assert all(isinstance(v, str) and v.strip() for v in _values(_load(path)))
+
+
+def test_helper_abort_is_detected() -> None:
+    """Scenario: HA 도우미로 중단하는 흐름도 그 이유를 문구 검사 대상에 넣는다."""
+    source = 'self._abort_if_unique_id_configured()\nreturn self.async_abort(reason="x")'
+    assert _abort_reasons_in(source) == {"already_configured", "x"}
