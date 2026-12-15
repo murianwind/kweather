@@ -47,6 +47,11 @@ class KWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the initial step."""
         errors = {}
 
+        # 지역 하나만 설정한다. 먼저 열어 둔 화면을 나중에 제출해도 중복이 생기지 않게
+        # 입력 처리보다 먼저 검사한다.
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
+
         if user_input is not None:
             self._area          = user_input[CONF_AREA]
 
@@ -55,13 +60,7 @@ class KWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             return self.async_create_entry(title=_AREA[self._area], data=user_input)
 
-        if self._async_current_entries():
-            return self.async_abort(reason="single_instance_allowed")
-
-        if user_input is None:
-            return self._show_user_form(errors)
-
-        #return self.async_create_entry(title=DOMAIN, data=user_input)
+        return self._show_user_form(errors)
 
     async def async_step_import(self, import_info):
         """Handle import from config file."""
