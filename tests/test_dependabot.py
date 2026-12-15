@@ -60,6 +60,7 @@ def test_unpinned_uses_is_detected():
         "      - uses: actions/setup-python@" + "a" * 40 + "\n"
         "      - uses: actions/cache@" + "b" * 40 + " # v4.2.0\n"
         "      - uses: ./.github/actions/local\n"
+        "      - uses: github/codeql-action/init@" + "c" * 40 + " # v3.28.0\n"
     )
     assert _unpinned_uses(sample) == [
         "actions/checkout@v4",
