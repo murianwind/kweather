@@ -82,7 +82,7 @@ async def test_flow_opened_before_setup_does_not_add_second_entry(
 
 
 async def test_area_defaults_to_seoul_gyeonggi(hass: HomeAssistant) -> None:
-    """Scenario: 지역을 바꾸지 않고 제출하면 미리 골라진 서울/경기로 검증을 통과한다."""
+    """Scenario: 지역을 바꾸지 않고 제출하면 미리 골라진 서울/경기로 항목이 만들어진다."""
     # Given 추가 화면을 연다
     result = await _when_user_opens_flow(hass)
     assert result["type"] is FlowResultType.FORM
@@ -92,3 +92,10 @@ async def test_area_defaults_to_seoul_gyeonggi(hass: HomeAssistant) -> None:
 
     # Then 서울/경기(01)로 채워진다
     assert validated == {"area": "01"}
+
+    # When 그 값으로 제출한다
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], validated)
+
+    # Then 서울/경기 항목이 만들어진다
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "서울/경기"
