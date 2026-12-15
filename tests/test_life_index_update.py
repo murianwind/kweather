@@ -1,0 +1,98 @@
+"""Feature: 생활지수는 한 시간마다 고른 지역의 값으로 갱신한다
+
+  지역 코드로 케이웨더 API를 불러 센서 값을 채운다.
+  알 수 없는 지역이거나 응답 모양이 다르면 원인이 드러나는 오류를 남긴다.
+"""
+from datetime import timedelta
+import logging
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+
+from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
+
+AREA = "01"
+URL_API = BASE_URL.format(_AREA_CD[AREA])
+
+
+def _api_response() -> dict:
+    """케이웨더 API가 돌려주는 모양의 응답."""
+    return {f"{key}Factor": "50" for key in _ITEMS}
+
+
+def _given_entry(hass: HomeAssistant, area: str = AREA) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="서울/경기",
+        data={"area": area},
+        unique_id=f"kweather-area-{area}",
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _sensor_states(hass: HomeAssistant) -> set[str]:
+    return {state.state for state in hass.states.async_all("sensor")}
+
+
+async def _when_entry_is_set_up(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def _when_time_passes(hass: HomeAssistant, delta: timedelta) -> None:
+    async_fire_time_changed(hass, dt_util.utcnow() + delta)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_values_refresh_every_hour(hass: HomeAssistant, aioclient_mock) -> None:
+    """Scenario: 설정한 뒤 한 시간이 지나면 값을 다시 받는다."""
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+    assert aioclient_mock.call_count == 1
+
+    await _when_time_passes(hass, timedelta(minutes=59))
+    assert aioclient_mock.call_count == 1
+
+    await _when_time_passes(hass, timedelta(hours=1, seconds=1))
+    assert aioclient_mock.call_count == 2
+
+
+async def test_unknown_area_fails_setup_with_clear_reason(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 알 수 없는 지역 코드가 저장되어 있으면 그 코드를 밝히며 설정에 실패한다."""
+    entry = _given_entry(hass, area="99")
+
+    await _when_entry_is_set_up(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert "알 수 없는 지역 코드" in entry.reason
+    assert "99" in entry.reason
+    assert aioclient_mock.call_count == 0
+
+
+async def test_unexpected_response_shape_is_reported(
+    hass: HomeAssistant, aioclient_mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Scenario: 응답이 생활지수 목록 모양이 아니면 센서를 사용할 수 없음으로 두고 이유를 남긴다."""
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+    assert _sensor_states(hass) == {"50"}
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL_API, json=["점검 중"])
+    caplog.set_level(logging.ERROR)
+    await _when_time_passes(hass, timedelta(hours=1, seconds=1))
+
+    assert _sensor_states(hass) == {STATE_UNAVAILABLE}
+    assert "응답 형식이 올바르지 않습니다" in caplog.text
