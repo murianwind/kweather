@@ -96,3 +96,51 @@ async def test_unexpected_response_shape_is_reported(
 
     assert _sensor_states(hass) == {STATE_UNAVAILABLE}
     assert "응답 형식이 올바르지 않습니다" in caplog.text
+
+
+async def test_response_without_life_index_values_is_reported(
+    hass: HomeAssistant, aioclient_mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Scenario: 응답에 생활지수 값이 하나도 없으면 센서를 사용할 수 없음으로 두고 이유를 남긴다."""
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL_API, json={"error": "점검 중"})
+    caplog.set_level(logging.ERROR)
+    await _when_time_passes(hass, timedelta(hours=1, seconds=1))
+
+    assert _sensor_states(hass) == {STATE_UNAVAILABLE}
+    assert "생활지수 값이 없습니다" in caplog.text
+
+
+async def test_entry_without_area_fails_setup_with_clear_reason(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 저장된 항목에 지역이 없으면 그 사실을 밝히며 설정에 실패한다."""
+    entry = MockConfigEntry(domain=DOMAIN, title="서울/경기", data={})
+    entry.add_to_hass(hass)
+
+    await _when_entry_is_set_up(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert "알 수 없는 지역 코드" in entry.reason
+    assert aioclient_mock.call_count == 0
+
+
+async def test_bad_response_at_first_setup_creates_no_sensors(
+    hass: HomeAssistant, aioclient_mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Scenario: 처음 설정할 때 응답 형식이 잘못되면 센서를 만들지 않고 이유를 남긴다.
+
+    센서 플랫폼이 첫 갱신에 실패하면 Home Assistant가 플랫폼 설정을 나중에 다시 시도한다.
+    """
+    aioclient_mock.get(URL_API, json=["점검 중"])
+    caplog.set_level(logging.WARNING)
+    entry = _given_entry(hass)
+
+    await _when_entry_is_set_up(hass, entry)
+
+    assert _sensor_states(hass) == set()
+    assert "응답 형식이 올바르지 않습니다" in caplog.text
