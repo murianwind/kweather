@@ -2,6 +2,7 @@
 
   kweather는 지역 하나만 설정한다.
   이미 설정된 항목이 있으면 새로 추가하지 않고 중단한다.
+  지역은 서울/경기가 미리 골라져 있다.
 """
 from unittest.mock import patch
 
@@ -78,3 +79,16 @@ async def test_flow_opened_before_setup_does_not_add_second_entry(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "single_instance_allowed"
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_area_defaults_to_seoul_gyeonggi(hass: HomeAssistant) -> None:
+    """Scenario: 지역을 바꾸지 않고 제출하면 미리 골라진 서울/경기로 검증을 통과한다."""
+    # Given 추가 화면을 연다
+    result = await _when_user_opens_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+
+    # When 지역을 고르지 않은 채로 화면의 검증을 거친다
+    validated = result["data_schema"]({})
+
+    # Then 서울/경기(01)로 채워진다
+    assert validated == {"area": "01"}
