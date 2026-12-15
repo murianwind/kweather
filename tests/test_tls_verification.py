@@ -2,7 +2,8 @@
 
   생활지수 값은 HTTPS로 받아 센서 상태로 그대로 보여 준다.
   응답이 위조되지 않도록 서버 인증서를 검증하는 세션으로만 요청한다.
-  인증서 검증에 실패하면 값을 보여 주지 않고 오류를 남긴다.
+  서버가 중간 인증서를 빠뜨려도 발급자 주소에서 받아 와 검증을 마친다.
+  그래도 검증에 실패하면 값을 보여 주지 않고 오류를 남긴다.
 """
 from datetime import timedelta
 import ssl
@@ -15,15 +16,19 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import aiohttp_client
 from homeassistant.util import dt as dt_util
+from homeassistant.util import ssl as ssl_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+from yarl import URL
 
 from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
 
+from .tls_helpers import AIA_URL, ATTACKER_AIA_URL, HOST, Pki, der, handshake, server_context
+
 AREA = "01"
-URL = BASE_URL.format(_AREA_CD[AREA])
+URL_API = BASE_URL.format(_AREA_CD[AREA])
 
 
 def _api_response() -> dict:
@@ -42,12 +47,57 @@ def _add_entry(hass: HomeAssistant) -> MockConfigEntry:
     return entry
 
 
-def _certificate_error() -> aiohttp.ClientConnectorCertificateError:
-    """서버 인증서 검증 실패 때 aiohttp가 내는 오류."""
-    key = ConnectionKey("weather.kweather.co.kr", 443, True, True, None, None, None)
-    return aiohttp.ClientConnectorCertificateError(
-        key, ssl.SSLCertVerificationError("certificate verify failed")
-    )
+class FakeKWeatherServer:
+    """중간 인증서 없이 서버 인증서 하나만 보내는 케이웨더 서버 흉내.
+
+    요청에 쓴 TLS 설정으로 실제 OpenSSL 핸드셰이크를 해서, 검증에 실패하면
+    aiohttp가 내는 인증서 오류를 그대로 낸다.
+    """
+
+    def __init__(self, aioclient_mock, cert, key) -> None:
+        self.present(cert, key)
+        self.ssl_used: list = []
+        original = aioclient_mock.match_request
+
+        async def match_request(method, url, **kwargs):
+            if URL(url).host == HOST:
+                self.ssl_used.append(kwargs.get("ssl"))
+                self._handshake(kwargs.get("ssl"))
+            return await original(method, url, **kwargs)
+
+        # 세션이 만들어지기 전에 바꿔 두어야 세션이 이 함수를 쓴다.
+        aioclient_mock.match_request = match_request
+
+    def present(self, cert, key) -> None:
+        """서버가 보여 줄 인증서를 바꾼다."""
+        self._context = server_context(cert, key)
+
+    def _handshake(self, client) -> None:
+        if not isinstance(client, ssl.SSLContext):
+            # ssl 인자가 없거나 True면 기본 검증(신뢰 목록만 사용)이다.
+            client = ssl_util.create_client_context()
+        try:
+            handshake(client, self._context)
+        except ssl.SSLError as err:
+            key = ConnectionKey(HOST, 443, True, True, None, None, None)
+            raise aiohttp.ClientConnectorCertificateError(key, err) from err
+
+
+@pytest.fixture
+def pki(monkeypatch: pytest.MonkeyPatch) -> Pki:
+    """Given 시험용 최상위 인증서만 신뢰한다."""
+    pki = Pki.create()
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", pki.trust_root_file())
+    return pki
+
+
+@pytest.fixture
+def peer_certificate():
+    """서버에 직접 붙어 인증서를 읽는 단계는 시험 서버의 인증서를 돌려준다."""
+    with patch(
+        "custom_components.kweather.tls.async_fetch_peer_certificate"
+    ) as fetch:
+        yield fetch
 
 
 def _sensor_states(hass: HomeAssistant) -> list[str]:
@@ -59,7 +109,7 @@ async def test_api_session_verifies_tls_certificate(
 ) -> None:
     """Scenario: 생활지수를 받아 올 때 인증서를 검증하는 세션을 쓴다."""
     # Given 케이웨더 API가 정상 응답한다
-    aioclient_mock.get(URL, json=_api_response())
+    aioclient_mock.get(URL_API, json=_api_response())
     entry = _add_entry(hass)
 
     session_requests = []
@@ -85,20 +135,60 @@ async def test_api_session_verifies_tls_certificate(
     assert _sensor_states(hass) == ["50"] * len(_ITEMS)
 
 
-async def test_certificate_error_makes_sensors_unavailable(
-    hass: HomeAssistant, aioclient_mock, caplog: pytest.LogCaptureFixture
+async def test_missing_intermediate_is_fetched_and_sensors_update(
+    hass: HomeAssistant, aioclient_mock, pki: Pki, peer_certificate
 ) -> None:
-    """Scenario: 서버 인증서 검증에 실패하면 센서는 값을 보여 주지 않고 오류를 남긴다."""
+    """Scenario: 서버가 중간 인증서를 빠뜨려도 받아 와서 센서 값을 보여 준다."""
+    # Given 케이웨더 서버가 중간 인증서 없이 서버 인증서만 보낸다
+    server = FakeKWeatherServer(aioclient_mock, pki.leaf, pki.leaf_key)
+    peer_certificate.return_value = pki.leaf
+    aioclient_mock.get(URL_API, json=_api_response())
+    # And 서버 인증서의 발급자 주소가 진짜 중간 인증서를 준다
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+
+    # When kweather 통합을 설정한다
+    entry = _add_entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Then 첫 요청은 기본 검증으로 실패하고, 두 번째 요청은 받아 온 설정으로 성공한다
+    assert len(server.ssl_used) == 2
+    assert isinstance(server.ssl_used[1], ssl.SSLContext)
+    # And 센서 12개가 API 값을 보여 준다
+    assert _sensor_states(hass) == ["50"] * len(_ITEMS)
+
+    # When 다음 갱신 시각이 된다
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=1, seconds=1))
+    await hass.async_block_till_done()
+
+    # Then 만들어 둔 설정을 다시 써서 한 번에 성공한다
+    assert len(server.ssl_used) == 3
+    assert server.ssl_used[2] is server.ssl_used[1]
+    assert _sensor_states(hass) == ["50"] * len(_ITEMS)
+
+
+async def test_unverifiable_certificate_makes_sensors_unavailable(
+    hass: HomeAssistant,
+    aioclient_mock,
+    pki: Pki,
+    peer_certificate,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Scenario: 받아 와도 검증할 수 없는 인증서면 센서는 값을 보여 주지 않고 오류를 남긴다."""
     # Given kweather가 정상 값으로 동작 중이다
-    aioclient_mock.get(URL, json=_api_response())
+    server = FakeKWeatherServer(aioclient_mock, pki.leaf, pki.leaf_key)
+    peer_certificate.return_value = pki.leaf
+    aioclient_mock.get(URL_API, json=_api_response())
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+    aioclient_mock.get(ATTACKER_AIA_URL, content=der(pki.attacker_root))
     entry = _add_entry(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert _sensor_states(hass) == ["50"] * len(_ITEMS)
 
-    # And 서버 인증서 검증이 실패한다
-    aioclient_mock.clear_requests()
-    aioclient_mock.get(URL, exc=_certificate_error())
+    # And 공격자가 끼어들어 자기 최상위 키로 서명한 인증서를 보여 준다
+    server.present(pki.attacker_leaf, pki.attacker_leaf_key)
+    peer_certificate.return_value = pki.attacker_leaf
 
     # When 다음 갱신 시각이 된다
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=1, seconds=1))
@@ -106,5 +196,5 @@ async def test_certificate_error_makes_sensors_unavailable(
 
     # Then 센서 12개 모두 사용할 수 없음으로 바뀐다
     assert _sensor_states(hass) == [STATE_UNAVAILABLE] * len(_ITEMS)
-    # And 인증서 오류가 로그에 남는다
+    # And 인증서 검증 실패가 로그에 남는다
     assert "certificate verify failed" in caplog.text
