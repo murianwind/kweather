@@ -10,6 +10,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import REQUEST_REFRESH_DEFAULT_COOLDOWN
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -233,7 +234,7 @@ async def test_failed_update_recovers_on_next_update(
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL_API, json=_api_response())
-    # 업데이트 요청은 10초 안에 다시 오면 묶이므로, 그 시간이 지난 뒤 다시 부른다.
-    await _when_time_passes(hass, timedelta(seconds=11))
+    # 업데이트 요청은 정해진 대기 시간 안에 다시 오면 묶이므로, 그 시간이 지난 뒤 다시 부른다.
+    await _when_time_passes(hass, timedelta(seconds=REQUEST_REFRESH_DEFAULT_COOLDOWN + 1))
     await when_update_is_requested()
     assert _sensor_states(hass) == {"50"}
