@@ -140,7 +140,9 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
 
         self._id = id
-        self._name = None
+        # 새로 설치할 때 쓸 엔티티 ID. 이미 등록된 센서는 기존 ID를 그대로 쓴다.
+        self.entity_id = 'sensor.kweather_{}'.format(id.lower())
+        self._attr_name = "{}지수".format(_ITEMS[id][0])
 
 
     @property
@@ -148,15 +150,6 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
         """Return the entity ID."""
         return 'sensor.kweather_{}'.format(self._id.lower())
 
-
-    @property
-    def name(self):
-        """Return the name of the sensor, if any."""
-        if self._name is None:
-            self._name = "{}지수".format(_ITEMS[self._id][0])
-            return 'kweather_{}'.format(self._id.lower())
-        else:
-            return self._name
 
     @property
     def icon(self):
