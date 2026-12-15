@@ -10,6 +10,8 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import REQUEST_REFRESH_DEFAULT_COOLDOWN
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -156,3 +158,83 @@ async def test_partial_response_fills_only_received_values(
     await _when_entry_is_set_up(hass, entry)
 
     assert sorted(_sensor_states(hass)) == ["-", "70"]
+
+
+async def test_setup_fetches_values_once(hass: HomeAssistant, aioclient_mock) -> None:
+    """Scenario: 설정할 때 값은 한 번만 받는다."""
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+
+    await _when_entry_is_set_up(hass, entry)
+    await _when_time_passes(hass, timedelta(seconds=30))
+
+    assert aioclient_mock.call_count == 1
+
+
+async def test_update_entity_service_fetches_new_values(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 센서 업데이트 서비스를 부르면 새 값을 받아 보여 준다."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+    entity_id = hass.states.async_entity_ids("sensor")[0]
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL_API, json={f"{key}Factor": "80" for key in _ITEMS})
+    await hass.services.async_call(
+        "homeassistant", "update_entity", {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    assert aioclient_mock.call_count == 1
+    assert _sensor_states(hass) == {"80"}
+
+
+async def test_updating_all_sensors_fetches_once(hass: HomeAssistant, aioclient_mock) -> None:
+    """Scenario: 센서 여러 개에 한꺼번에 업데이트 서비스를 불러도 값은 한 번만 받는다."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+    entity_ids = hass.states.async_entity_ids("sensor")
+    assert len(entity_ids) == len(_ITEMS)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL_API, json=_api_response())
+    await hass.services.async_call(
+        "homeassistant", "update_entity", {"entity_id": entity_ids}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    assert aioclient_mock.call_count == 1
+
+
+async def test_failed_update_recovers_on_next_update(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 업데이트 때 API가 실패하면 사용할 수 없음이 되고, 다음 업데이트에 값이 돌아온다."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    aioclient_mock.get(URL_API, json=_api_response())
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+    entity_id = hass.states.async_entity_ids("sensor")[0]
+
+    async def when_update_is_requested() -> None:
+        await hass.services.async_call(
+            "homeassistant", "update_entity", {"entity_id": entity_id}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL_API, status=500)
+    await when_update_is_requested()
+    assert _sensor_states(hass) == {STATE_UNAVAILABLE}
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL_API, json=_api_response())
+    # 업데이트 요청은 정해진 대기 시간 안에 다시 오면 묶이므로, 그 시간이 지난 뒤 다시 부른다.
+    await _when_time_passes(hass, timedelta(seconds=REQUEST_REFRESH_DEFAULT_COOLDOWN + 1))
+    await when_update_is_requested()
+    assert _sensor_states(hass) == {"50"}
