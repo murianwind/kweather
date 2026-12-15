@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import datetime
+from pathlib import Path
 import ssl
 import tempfile
 
@@ -16,6 +17,7 @@ from cryptography.x509.oid import AuthorityInformationAccessOID, NameOID
 
 HOST = "weather.kweather.co.kr"
 AIA_URL = "http://ca.example.test/intermediate.cer"
+RENEWED_AIA_URL = "http://ca.example.test/intermediate-2.cer"
 ATTACKER_AIA_URL = "http://attacker.example.test/root.cer"
 
 
@@ -111,6 +113,9 @@ class Pki:
     attacker_root: x509.Certificate
     attacker_leaf: x509.Certificate
     attacker_leaf_key: ec.EllipticCurvePrivateKey
+    renewed_intermediate: x509.Certificate
+    renewed_leaf: x509.Certificate
+    renewed_leaf_key: ec.EllipticCurvePrivateKey
 
     @classmethod
     def create(cls) -> Pki:
@@ -135,32 +140,41 @@ class Pki:
             HOST, attacker_leaf_key, "Attacker Root", attacker_root_key,
             ca=False, aia_url=ATTACKER_AIA_URL, dns_name=HOST,
         )
+        # 서버가 인증서를 갱신하면서 같은 최상위 아래 새 중간 인증서로 바뀐다.
+        renewed_inter_key, renewed_leaf_key = _key(), _key()
+        renewed_intermediate = _certificate(
+            "Test Intermediate 2", renewed_inter_key, "Test Root", root_key, ca=True
+        )
+        renewed_leaf = _certificate(
+            HOST, renewed_leaf_key, "Test Intermediate 2", renewed_inter_key,
+            ca=False, aia_url=RENEWED_AIA_URL, dns_name=HOST,
+        )
         return cls(
             root, intermediate, leaf, leaf_key,
             fake_intermediate, attacker_root, attacker_leaf, attacker_leaf_key,
+            renewed_intermediate, renewed_leaf, renewed_leaf_key,
         )
 
-    def trust_root_file(self) -> str:
-        """신뢰 목록으로 쓸 최상위 인증서 파일 경로."""
-        handle = tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False)
-        with handle:
-            handle.write(pem(self.root))
-        return handle.name
+    def trust_root_file(self, directory: Path) -> str:
+        """신뢰 목록으로 쓸 최상위 인증서 파일을 directory에 만들고 경로를 돌려준다."""
+        path = directory / "trusted-root.pem"
+        path.write_text(pem(self.root))
+        return str(path)
 
 
 def server_context(cert: x509.Certificate, key: ec.EllipticCurvePrivateKey) -> ssl.SSLContext:
     """중간 인증서 없이 서버 인증서 하나만 보내는 서버."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as handle:
-        handle.write(pem(cert))
-        handle.write(
-            key.private_bytes(
-                serialization.Encoding.PEM,
-                serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption(),
-            ).decode()
-        )
-    context.load_cert_chain(handle.name)
+    key_pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+    # load_cert_chain은 파일만 받으므로 잠깐 쓰고 바로 지운다.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "server.pem"
+        path.write_text(pem(cert) + key_pem)
+        context.load_cert_chain(path)
     return context
 
 

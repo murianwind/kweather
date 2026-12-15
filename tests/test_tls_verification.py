@@ -6,6 +6,7 @@
   그래도 검증에 실패하면 값을 보여 주지 않고 오류를 남긴다.
 """
 from datetime import timedelta
+import logging
 import ssl
 from unittest.mock import patch
 
@@ -25,7 +26,18 @@ from yarl import URL
 
 from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
 
-from .tls_helpers import AIA_URL, ATTACKER_AIA_URL, HOST, Pki, der, handshake, server_context
+from .tls_helpers import (
+    AIA_URL,
+    ATTACKER_AIA_URL,
+    HOST,
+    RENEWED_AIA_URL,
+    Pki,
+    der,
+    handshake,
+    server_context,
+)
+
+pytestmark = pytest.mark.usefixtures("resolver")
 
 AREA = "01"
 URL_API = BASE_URL.format(_AREA_CD[AREA])
@@ -81,14 +93,6 @@ class FakeKWeatherServer:
         except ssl.SSLError as err:
             key = ConnectionKey(HOST, 443, True, True, None, None, None)
             raise aiohttp.ClientConnectorCertificateError(key, err) from err
-
-
-@pytest.fixture
-def pki(monkeypatch: pytest.MonkeyPatch) -> Pki:
-    """Given 시험용 최상위 인증서만 신뢰한다."""
-    pki = Pki.create()
-    monkeypatch.setenv("REQUESTS_CA_BUNDLE", pki.trust_root_file())
-    return pki
 
 
 @pytest.fixture
@@ -159,7 +163,8 @@ async def test_missing_intermediate_is_fetched_and_sensors_update(
 
     # When 다음 갱신 시각이 된다
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=1, seconds=1))
-    await hass.async_block_till_done()
+    # 정기 갱신은 백그라운드 작업으로 돈다.
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     # Then 만들어 둔 설정을 다시 써서 한 번에 성공한다
     assert len(server.ssl_used) == 3
@@ -192,9 +197,67 @@ async def test_unverifiable_certificate_makes_sensors_unavailable(
 
     # When 다음 갱신 시각이 된다
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=1, seconds=1))
-    await hass.async_block_till_done()
+    # 정기 갱신은 백그라운드 작업으로 돈다.
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     # Then 센서 12개 모두 사용할 수 없음으로 바뀐다
     assert _sensor_states(hass) == [STATE_UNAVAILABLE] * len(_ITEMS)
     # And 인증서 검증 실패가 로그에 남는다
     assert "certificate verify failed" in caplog.text
+
+
+async def test_cached_setting_is_rebuilt_when_server_certificate_changes(
+    hass: HomeAssistant, aioclient_mock, pki: Pki, peer_certificate
+) -> None:
+    """Scenario: 서버 인증서가 바뀌어 만들어 둔 설정으로 검증에 실패하면 새로 만든다."""
+    # Given 중간 인증서를 받아 와 정상 동작 중이다
+    server = FakeKWeatherServer(aioclient_mock, pki.leaf, pki.leaf_key)
+    peer_certificate.return_value = pki.leaf
+    aioclient_mock.get(URL_API, json=_api_response())
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+    aioclient_mock.get(RENEWED_AIA_URL, content=der(pki.renewed_intermediate))
+    entry = _add_entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    first_setting = server.ssl_used[1]
+
+    # And 서버가 다른 중간 인증서로 발급한 새 인증서로 바꾼다
+    server.present(pki.renewed_leaf, pki.renewed_leaf_key)
+    peer_certificate.return_value = pki.renewed_leaf
+
+    # When 다음 갱신 시각이 된다
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=1, seconds=1))
+    # 정기 갱신은 백그라운드 작업으로 돈다.
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    # Then 만들어 둔 설정으로 한 번 실패한 뒤 새 설정으로 성공한다
+    assert server.ssl_used[2] is first_setting
+    assert len(server.ssl_used) == 4
+    assert isinstance(server.ssl_used[3], ssl.SSLContext)
+    assert server.ssl_used[3] is not first_setting
+    assert _sensor_states(hass) == ["50"] * len(_ITEMS)
+
+
+async def test_failure_while_completing_chain_keeps_original_error_in_log(
+    hass: HomeAssistant,
+    aioclient_mock,
+    pki: Pki,
+    peer_certificate,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Scenario: 중간 인증서를 받는 도중 오류가 나도 원래 인증서 오류가 로그에 남는다."""
+    # Given 서버가 중간 인증서를 빠뜨리고, 서버 인증서를 읽는 연결도 끊긴다
+    FakeKWeatherServer(aioclient_mock, pki.leaf, pki.leaf_key)
+    peer_certificate.side_effect = OSError("connection reset")
+    aioclient_mock.get(URL_API, json=_api_response())
+
+    # When kweather 통합을 설정한다
+    entry = _add_entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Then 센서는 만들어지지 않는다 (나중에 다시 시도한다)
+    assert _sensor_states(hass) == []
+    # And 오류 로그에는 원래 인증서 검증 실패가 남는다
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("certificate verify failed" in message for message in errors), errors

@@ -6,6 +6,7 @@
 """
 import ssl
 
+import aiohttp
 from cryptography.hazmat.primitives.serialization import pkcs7
 from cryptography.hazmat.primitives import serialization
 import pytest
@@ -24,13 +25,7 @@ from .tls_helpers import (
     server_context,
 )
 
-
-@pytest.fixture
-def pki(monkeypatch: pytest.MonkeyPatch) -> Pki:
-    """Given 시험용 최상위 인증서만 신뢰한다."""
-    pki = Pki.create()
-    monkeypatch.setenv("REQUESTS_CA_BUNDLE", pki.trust_root_file())
-    return pki
+pytestmark = pytest.mark.usefixtures("resolver")
 
 
 def _verifies(context: ssl.SSLContext, server: ssl.SSLContext) -> bool:
@@ -163,3 +158,99 @@ async def test_non_http_issuer_url_is_not_fetched(
     assert tls.is_fetchable_url("ldap://ca.example.test/cn=ca") is False
     assert tls.is_fetchable_url("file:///etc/passwd") is False
     assert tls.is_fetchable_url(AIA_URL) is True
+
+
+async def test_declared_oversized_response_is_not_read(
+    hass: HomeAssistant, pki: Pki, aioclient_mock
+) -> None:
+    """Scenario: 응답이 상한보다 크다고 알리면 본문을 읽지 않는다."""
+    # Given 발급자 주소가 진짜 중간 인증서를 주지만 크기를 아주 크게 알린다
+    aioclient_mock.get(
+        AIA_URL,
+        content=der(pki.intermediate),
+        headers={"Content-Length": str(500 * 1024 * 1024)},
+    )
+
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), pki.leaf)
+
+    assert found == []
+
+
+async def test_streamed_oversized_response_stops_at_limit(
+    hass: HomeAssistant, pki: Pki, aioclient_mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario: 크기를 알리지 않고 큰 본문을 보내면 상한을 넘는 순간 읽기를 멈춘다."""
+    # Given 발급자 주소가 상한의 열 배인 본문을 크기 정보 없이 보낸다
+    aioclient_mock.get(AIA_URL, content=b"x" * (tls.MAX_CERT_BYTES * 10))
+    bytes_read = 0
+    original_read = aiohttp.StreamReader.read
+
+    async def counting_read(self, n=-1):
+        nonlocal bytes_read
+        data = await original_read(self, n)
+        bytes_read += len(data)
+        return data
+
+    monkeypatch.setattr(aiohttp.StreamReader, "read", counting_read)
+
+    # When 중간 인증서를 받는다
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), pki.leaf)
+
+    # Then 아무것도 받지 않고, 상한을 넘긴 첫 조각에서 읽기를 멈춘다
+    assert found == []
+    assert tls.MAX_CERT_BYTES < bytes_read <= tls.MAX_CERT_BYTES + tls._READ_CHUNK
+
+
+@pytest.mark.parametrize(
+    "address", ["127.0.0.1", "192.168.0.10", "10.0.0.5", "169.254.1.1", "::1"]
+)
+async def test_issuer_url_on_internal_network_is_not_requested(
+    hass: HomeAssistant, pki: Pki, aioclient_mock, resolver, address: str
+) -> None:
+    """Scenario: 발급자 주소가 내부망 주소로 이어지면 요청하지 않는다."""
+    # Given 발급자 주소의 호스트가 내부망 주소로 찾아진다
+    resolver.return_value = [address]
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), pki.leaf)
+
+    # Then 요청을 보내지 않는다
+    assert found == []
+    assert aioclient_mock.call_count == 0
+
+
+async def test_unresolvable_issuer_host_is_not_requested(
+    hass: HomeAssistant, pki: Pki, aioclient_mock, resolver
+) -> None:
+    """Scenario: 발급자 주소의 호스트를 찾지 못하면 요청하지 않는다."""
+    resolver.return_value = []
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), pki.leaf)
+
+    assert found == []
+    assert aioclient_mock.call_count == 0
+
+
+async def test_redirect_from_issuer_url_is_not_followed(
+    hass: HomeAssistant, pki: Pki, aioclient_mock
+) -> None:
+    """Scenario: 발급자 주소가 다른 곳으로 보내면 따라가지 않는다."""
+    # Given 발급자 주소가 내부망 주소로 리다이렉트한다
+    internal = "http://127.0.0.1:8123/intermediate.cer"
+    aioclient_mock.get(AIA_URL, status=302, headers={"Location": internal})
+    aioclient_mock.get(internal, content=der(pki.intermediate))
+
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), pki.leaf)
+
+    # Then 리다이렉트 대상은 요청하지 않는다
+    assert found == []
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == [AIA_URL]
+
+
+def test_public_address_check() -> None:
+    """Scenario: 인터넷 주소만 공개 주소로 본다."""
+    assert tls.is_public_address("1.1.1.1") is True
+    assert tls.is_public_address("172.16.0.1") is False
+    assert tls.is_public_address("fe80::1") is False
+    assert tls.is_public_address("not-an-ip") is False
