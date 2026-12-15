@@ -266,9 +266,9 @@ async def test_next_issuer_url_is_tried_when_first_fails(
     aioclient_mock.get(DOWN_AIA_URL, status=500)
     aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
 
-    found = await tls.async_fetch_intermediates(
-        async_get_clientsession(hass), pki.leaf_with_two_issuer_urls
-    )
+    leaf = pki.issue_leaf((DOWN_AIA_URL, AIA_URL))
+
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), leaf)
 
     # Then 두 번째 주소에서 받은 중간 인증서를 쓴다
     assert found == [pki.intermediate]
@@ -299,3 +299,26 @@ async def test_peer_certificate_is_read_from_server(pki: Pki, socket_enabled) ->
     finally:
         server.close()
         await server.wait_closed()
+
+
+async def test_issuer_urls_per_step_are_capped(
+    hass: HomeAssistant, pki: Pki, aioclient_mock
+) -> None:
+    """Scenario: 발급자 주소가 상한보다 많으면 상한까지만 요청한다."""
+    # Given 서버 인증서에 장애 중인 발급자 주소가 상한보다 둘 많다
+    urls = tuple(
+        f"http://ca-{index}.example.test/intermediate.cer"
+        for index in range(tls.MAX_ISSUER_URLS + 2)
+    )
+    for url in urls:
+        aioclient_mock.get(url, status=500)
+
+    found = await tls.async_fetch_intermediates(
+        async_get_clientsession(hass), pki.issue_leaf(urls)
+    )
+
+    # Then 아무것도 받지 않고, 앞의 상한 개수만 요청한다
+    assert found == []
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == list(
+        urls[: tls.MAX_ISSUER_URLS]
+    )

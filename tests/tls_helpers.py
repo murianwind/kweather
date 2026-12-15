@@ -109,6 +109,7 @@ class Pki:
 
     root: x509.Certificate
     intermediate: x509.Certificate
+    intermediate_key: ec.EllipticCurvePrivateKey
     leaf: x509.Certificate
     leaf_key: ec.EllipticCurvePrivateKey
     fake_intermediate: x509.Certificate
@@ -118,7 +119,13 @@ class Pki:
     renewed_intermediate: x509.Certificate
     renewed_leaf: x509.Certificate
     renewed_leaf_key: ec.EllipticCurvePrivateKey
-    leaf_with_two_issuer_urls: x509.Certificate
+
+    def issue_leaf(self, aia_urls: tuple[str, ...]) -> x509.Certificate:
+        """진짜 중간 인증서가 발급한, 발급자 주소가 aia_urls인 서버 인증서."""
+        return _certificate(
+            HOST, self.leaf_key, "Test Intermediate", self.intermediate_key,
+            ca=False, aia_urls=aia_urls, dns_name=HOST,
+        )
 
     @classmethod
     def create(cls) -> Pki:
@@ -152,16 +159,10 @@ class Pki:
             HOST, renewed_leaf_key, "Test Intermediate 2", renewed_inter_key,
             ca=False, aia_urls=(RENEWED_AIA_URL,), dns_name=HOST,
         )
-        # 발급자 주소가 둘 적힌 서버 인증서. 첫 주소는 장애 중이다.
-        leaf_with_two_issuer_urls = _certificate(
-            HOST, leaf_key, "Test Intermediate", inter_key,
-            ca=False, aia_urls=(DOWN_AIA_URL, AIA_URL), dns_name=HOST,
-        )
         return cls(
-            root, intermediate, leaf, leaf_key,
+            root, intermediate, inter_key, leaf, leaf_key,
             fake_intermediate, attacker_root, attacker_leaf, attacker_leaf_key,
             renewed_intermediate, renewed_leaf, renewed_leaf_key,
-            leaf_with_two_issuer_urls,
         )
 
     def trust_root_file(self, directory: Path) -> str:
