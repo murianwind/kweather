@@ -3,19 +3,15 @@ import logging
 
 import voluptuous as vol
 
-import homeassistant.helpers.config_validation as cv
-
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.const import (CONF_SCAN_INTERVAL)
 
 from .const import DOMAIN
 
 CONF_AREA    = 'area'
-CONF_NAME    = 'name'
 
-default_area = '01'
-default_name = 'kweather'
+# 추가 화면에서 미리 골라 둘 지역 (서울/경기)
+DEFAULT_AREA = '01'
 
 _AREA = {
     '01' : '서울/경기',
@@ -40,8 +36,7 @@ class KWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self):
         """Initialize flow."""
-        self._area: Optional[str] = None
-        self._name: Optional[str] = "kweather"
+        self._area: str | None = None
 
     async def async_step_user(self, user_input=None):
         """Handle the initial step."""
@@ -64,10 +59,9 @@ class KWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     @callback
     def _show_user_form(self, errors=None):
-        default_area       = self._area
         schema = vol.Schema(
             {
-                vol.Required(CONF_AREA, default=None): vol.In(_AREA),
+                vol.Required(CONF_AREA, default=DEFAULT_AREA): vol.In(_AREA),
             }
         )
 
