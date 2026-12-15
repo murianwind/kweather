@@ -39,8 +39,8 @@
   `<config directory>/custom_components/kweather/__init__.py`<br>
   `<config directory>/custom_components/kweather/manifest.json`<br>
   `<config directory>/custom_components/kweather/sensor.py`<br>
-- configuration.yaml 파일에 설정을 추가합니다.<br>
 - Home-Assistant 를 재시작합니다<br>
+- 아래 Usage대로 통합구성요소 화면에서 추가합니다. configuration.yaml 설정은 지원하지 않습니다.<br>
 ### HACS
 - HACS > SETTINGS 메뉴 선택
 - ADD CUSTOM REPOSITORY에 'https://github.com/miumida/kweather' 입력하고 Category에 'integration' 선택 후, 저장
