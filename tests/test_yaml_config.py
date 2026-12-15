@@ -5,12 +5,14 @@
 """
 import pytest
 from homeassistant import config_entries, data_entry_flow
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_MONITORED_CONDITIONS
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kweather.const import CONF_AREA, DOMAIN
+from custom_components.kweather.const import BASE_URL, CONF_AREA, DOMAIN, _AREA_CD, _ITEMS
 
 
 async def test_yaml_config_is_reported_and_ignored(
@@ -43,3 +45,36 @@ async def test_import_flow_is_not_offered(hass: HomeAssistant) -> None:
             context={"source": config_entries.SOURCE_IMPORT},
             data={CONF_AREA: "01"},
         )
+
+
+async def test_entry_imported_earlier_still_loads_and_unloads(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 예전에 YAML 가져오기로 만든 항목도 그대로 불러오고 내릴 수 있다."""
+    # Given 가져오기 단계로 만들어진 kweather 항목이 있다
+    aioclient_mock.get(
+        BASE_URL.format(_AREA_CD["01"]),
+        json={f"{key}Factor": "50" for key in _ITEMS},
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        source=config_entries.SOURCE_IMPORT,
+        data={CONF_AREA: "01"},
+        unique_id="kweather-area-01",
+    )
+    entry.add_to_hass(hass)
+
+    # When 불러온다
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Then 센서가 값을 보여 준다
+    assert entry.state is ConfigEntryState.LOADED
+    assert [s.state for s in hass.states.async_all("sensor")] == ["50"] * len(_ITEMS)
+
+    # When 내린다
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Then 항목은 내려간 상태가 된다
+    assert entry.state is ConfigEntryState.NOT_LOADED
