@@ -1,4 +1,6 @@
 """kweather constants."""
+from datetime import timedelta
+
 DOMAIN   = "kweather"
 PLATFORM = [ "sensor" ]
 
@@ -22,6 +24,9 @@ _AREA_CD = {
 }
 
 CONF_AREA = 'area'
+
+# 생활지수를 다시 받는 주기
+UPDATE_INTERVAL = timedelta(hours=1)
 
 _ITEMS  = {
     "picnic"     : ["나들이", "mdi:island"],

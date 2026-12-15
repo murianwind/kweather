@@ -9,7 +9,6 @@ from yarl import URL
 
 import homeassistant.helpers.config_validation as cv
 
-from datetime import timedelta
 from datetime import datetime
 from homeassistant.components.sensor import PLATFORM_SCHEMA
 from homeassistant.const import (CONF_NAME, CONF_MONITORED_CONDITIONS)
@@ -23,11 +22,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import Throttle
 
 from . import tls
-from .const import DOMAIN, MODEL, MANUFAC, SW_VERSION, BASE_URL, _AREA_CD, CONF_AREA, _ITEMS, _ATTR
+from .const import (
+    DOMAIN, MODEL, MANUFAC, SW_VERSION, BASE_URL, _AREA_CD, CONF_AREA, _ITEMS, _ATTR,
+    UPDATE_INTERVAL,
+)
 
 _LOGGER = logging.getLogger(__name__)
-
-SCAN_INTERVAL = timedelta(seconds=7200)
 
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
     vol.Required(CONF_AREA): cv.string,
@@ -63,7 +63,7 @@ async def async_setup_entry(hass, config_entry, async_add_devices):
 
             return rtn
         except Exception as err:
-            raise UpdateFailed(f"[{DOMAIN}] Error communicating with API: {err}")
+            raise UpdateFailed(f"[{DOMAIN}] Error communicating with API: {err}") from err
 
     coordinator = DataUpdateCoordinator(
         hass,
@@ -72,7 +72,7 @@ async def async_setup_entry(hass, config_entry, async_add_devices):
         name="kweather",
         update_method=async_update_life_weather,
         # Polling interval. Will only be polled if there are subscribers.
-        update_interval=timedelta( seconds=3600 ),
+        update_interval=UPDATE_INTERVAL,
     )
 
     await coordinator.async_config_entry_first_refresh()
@@ -107,6 +107,11 @@ class KWeatherAPI:
                 if not await self._async_complete_certificate_chain(session, url):
                     raise
                 self.result = await self._async_get(session, url)
+            if not isinstance(self.result, dict):
+                raise ValueError(
+                    f"응답 형식이 올바르지 않습니다: 생활지수 목록 대신 "
+                    f"{type(self.result).__name__} 값을 받았습니다"
+                )
             #_LOGGER.error(f"[{DOMAIN}] %s", self.result)
 
         except Exception as ex:
