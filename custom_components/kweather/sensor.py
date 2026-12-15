@@ -1,8 +1,11 @@
 """Support for K-Weather Living Jisu Sensors."""
 import logging
+import ssl
 import requests
 import voluptuous as vol
 import async_timeout
+import aiohttp
+from yarl import URL
 
 import homeassistant.helpers.config_validation as cv
 
@@ -19,6 +22,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import Throttle
 
+from . import tls
 from .const import DOMAIN, MODEL, MANUFAC, SW_VERSION, BASE_URL, _AREA_CD, CONF_AREA, _ITEMS, _ATTR
 
 _LOGGER = logging.getLogger(__name__)
@@ -87,6 +91,8 @@ class KWeatherAPI:
         self._hass  = hass
         self.area   = area
         self.result = {}
+        # 서버가 빠뜨린 중간 인증서를 더한 검증 설정. 필요할 때 만들고 다시 쓴다.
+        self._ssl_context: ssl.SSLContext | None = None
 
     async def async_update(self):
         """Update function for updating api information."""
@@ -95,15 +101,34 @@ class KWeatherAPI:
 
             url = BASE_URL.format(_AREA_CD[self.area])
 
-            response = await session.get(url, timeout=30)
-            response.raise_for_status()
-
-            self.result = await response.json()
+            try:
+                self.result = await self._async_get(session, url)
+            except aiohttp.ClientConnectorCertificateError:
+                if not await self._async_complete_certificate_chain(session, url):
+                    raise
+                self.result = await self._async_get(session, url)
             #_LOGGER.error(f"[{DOMAIN}] %s", self.result)
 
         except Exception as ex:
             _LOGGER.error(f'[{DOMAIN}]Failed to update KWeather API status Error: %s', ex)
             raise
+
+    async def _async_get(self, session, url):
+        response = await session.get(
+            url, timeout=30, ssl=self._ssl_context or True
+        )
+        response.raise_for_status()
+        return await response.json()
+
+    async def _async_complete_certificate_chain(self, session, url) -> bool:
+        """서버 인증서 검증에 실패했을 때 빠진 중간 인증서를 받아 검증 설정을 만든다."""
+        leaf = await tls.async_fetch_peer_certificate(URL(url).host)
+        context = await tls.async_build_completing_context(self._hass, session, leaf)
+        if context is None:
+            return False
+        _LOGGER.debug("[%s] 서버가 빠뜨린 중간 인증서를 받아 검증에 더함", DOMAIN)
+        self._ssl_context = context
+        return True
 
 
 class kweatherSensor(CoordinatorEntity, SensorEntity):
