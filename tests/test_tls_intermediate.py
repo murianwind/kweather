@@ -4,6 +4,7 @@
   서버 인증서에 적힌 발급자 주소(CA Issuers)에서 중간 인증서를 받아 검증에 더한다.
   받아 온 인증서는 믿지 않는다. 신뢰하는 최상위 인증서까지 이어질 때만 통과한다.
 """
+import asyncio
 import ssl
 
 import aiohttp
@@ -18,6 +19,7 @@ from custom_components.kweather import tls
 from .tls_helpers import (
     AIA_URL,
     ATTACKER_AIA_URL,
+    DOWN_AIA_URL,
     Pki,
     der,
     handshake,
@@ -254,3 +256,46 @@ def test_public_address_check() -> None:
     assert tls.is_public_address("172.16.0.1") is False
     assert tls.is_public_address("fe80::1") is False
     assert tls.is_public_address("not-an-ip") is False
+
+
+async def test_next_issuer_url_is_tried_when_first_fails(
+    hass: HomeAssistant, pki: Pki, aioclient_mock
+) -> None:
+    """Scenario: 발급자 주소가 여럿이면 첫 주소가 실패해도 다음 주소에서 받는다."""
+    # Given 서버 인증서에 발급자 주소가 둘 있고, 첫 주소는 서버 오류를 낸다
+    aioclient_mock.get(DOWN_AIA_URL, status=500)
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+
+    found = await tls.async_fetch_intermediates(
+        async_get_clientsession(hass), pki.leaf_with_two_issuer_urls
+    )
+
+    # Then 두 번째 주소에서 받은 중간 인증서를 쓴다
+    assert found == [pki.intermediate]
+
+
+async def test_peer_certificate_is_read_from_server(pki: Pki, socket_enabled) -> None:
+    """Scenario: 서버에 붙어 검증 없이 서버 인증서만 읽고 연결을 닫는다."""
+    # Given 중간 인증서 없이 서버 인증서만 보내는 TLS 서버가 있다
+    closed = asyncio.Event()
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()  # 클라이언트가 끊을 때까지 기다린다
+        writer.close()
+        closed.set()
+
+    server = await asyncio.start_server(
+        handle, "127.0.0.1", 0, ssl=server_context(pki.leaf, pki.leaf_key)
+    )
+    port = server.sockets[0].getsockname()[1]
+    try:
+        # When 서버 인증서를 읽는다
+        cert = await tls.async_fetch_peer_certificate("127.0.0.1", port)
+
+        # Then 서버 인증서를 돌려주고 연결은 닫혀 있다
+        assert cert == pki.leaf
+        async with asyncio.timeout(5):
+            await closed.wait()
+    finally:
+        server.close()
+        await server.wait_closed()

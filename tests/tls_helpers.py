@@ -18,6 +18,7 @@ from cryptography.x509.oid import AuthorityInformationAccessOID, NameOID
 HOST = "weather.kweather.co.kr"
 AIA_URL = "http://ca.example.test/intermediate.cer"
 RENEWED_AIA_URL = "http://ca.example.test/intermediate-2.cer"
+DOWN_AIA_URL = "http://ca-down.example.test/intermediate.cer"
 ATTACKER_AIA_URL = "http://attacker.example.test/root.cer"
 
 
@@ -36,7 +37,7 @@ def _certificate(
     issuer_key: ec.EllipticCurvePrivateKey,
     *,
     ca: bool,
-    aia_url: str | None = None,
+    aia_urls: tuple[str, ...] = (),
     dns_name: str | None = None,
 ) -> x509.Certificate:
     now = datetime.datetime.now(datetime.UTC)
@@ -71,14 +72,15 @@ def _certificate(
             critical=False,
         )
     )
-    if aia_url:
+    if aia_urls:
         builder = builder.add_extension(
             x509.AuthorityInformationAccess(
                 [
                     x509.AccessDescription(
                         AuthorityInformationAccessOID.CA_ISSUERS,
-                        x509.UniformResourceIdentifier(aia_url),
+                        x509.UniformResourceIdentifier(url),
                     )
+                    for url in aia_urls
                 ]
             ),
             critical=False,
@@ -116,6 +118,7 @@ class Pki:
     renewed_intermediate: x509.Certificate
     renewed_leaf: x509.Certificate
     renewed_leaf_key: ec.EllipticCurvePrivateKey
+    leaf_with_two_issuer_urls: x509.Certificate
 
     @classmethod
     def create(cls) -> Pki:
@@ -126,7 +129,7 @@ class Pki:
         )
         leaf = _certificate(
             HOST, leaf_key, "Test Intermediate", inter_key,
-            ca=False, aia_url=AIA_URL, dns_name=HOST,
+            ca=False, aia_urls=(AIA_URL,), dns_name=HOST,
         )
         # 공격자는 진짜와 같은 이름의 중간 인증서를 자기 최상위 키로 서명한다.
         attacker_root_key, attacker_leaf_key = _key(), _key()
@@ -138,7 +141,7 @@ class Pki:
         )
         attacker_leaf = _certificate(
             HOST, attacker_leaf_key, "Attacker Root", attacker_root_key,
-            ca=False, aia_url=ATTACKER_AIA_URL, dns_name=HOST,
+            ca=False, aia_urls=(ATTACKER_AIA_URL,), dns_name=HOST,
         )
         # 서버가 인증서를 갱신하면서 같은 최상위 아래 새 중간 인증서로 바뀐다.
         renewed_inter_key, renewed_leaf_key = _key(), _key()
@@ -147,12 +150,18 @@ class Pki:
         )
         renewed_leaf = _certificate(
             HOST, renewed_leaf_key, "Test Intermediate 2", renewed_inter_key,
-            ca=False, aia_url=RENEWED_AIA_URL, dns_name=HOST,
+            ca=False, aia_urls=(RENEWED_AIA_URL,), dns_name=HOST,
+        )
+        # 발급자 주소가 둘 적힌 서버 인증서. 첫 주소는 장애 중이다.
+        leaf_with_two_issuer_urls = _certificate(
+            HOST, leaf_key, "Test Intermediate", inter_key,
+            ca=False, aia_urls=(DOWN_AIA_URL, AIA_URL), dns_name=HOST,
         )
         return cls(
             root, intermediate, leaf, leaf_key,
             fake_intermediate, attacker_root, attacker_leaf, attacker_leaf_key,
             renewed_intermediate, renewed_leaf, renewed_leaf_key,
+            leaf_with_two_issuer_urls,
         )
 
     def trust_root_file(self, directory: Path) -> str:
