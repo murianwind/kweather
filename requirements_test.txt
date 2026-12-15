@@ -1,2 +1,2 @@
 pytest-homeassistant-custom-component==0.13.316
-Pillow
+Pillow==12.0.0  # homeassistant(pytest-homeassistant-custom-component 0.13.316)가 고정한 버전과 같게
