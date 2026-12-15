@@ -91,7 +91,7 @@ class KWeatherAPI:
     async def async_update(self):
         """Update function for updating api information."""
         try:
-            session = async_get_clientsession(self._hass, verify_ssl=False)
+            session = async_get_clientsession(self._hass)
 
             url = BASE_URL.format(_AREA_CD[self.area])
 
