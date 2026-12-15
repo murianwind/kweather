@@ -6,9 +6,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 
-from .const import DOMAIN
-
-CONF_AREA    = 'area'
+from .const import CONF_AREA, DOMAIN
 
 # 추가 화면에서 미리 골라 둘 지역 (서울/경기)
 DEFAULT_AREA = '01'

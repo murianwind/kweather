@@ -9,7 +9,6 @@ from yarl import URL
 
 import homeassistant.helpers.config_validation as cv
 
-from datetime import timedelta
 from datetime import datetime
 from homeassistant.components.sensor import PLATFORM_SCHEMA
 from homeassistant.const import (CONF_NAME, CONF_MONITORED_CONDITIONS)
@@ -23,11 +22,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import Throttle
 
 from . import tls
-from .const import DOMAIN, MODEL, MANUFAC, SW_VERSION, BASE_URL, _AREA_CD, CONF_AREA, _ITEMS, _ATTR
+from .const import (
+    DOMAIN, MODEL, MANUFAC, SW_VERSION, BASE_URL, CONF_AREA, _ITEMS, _ATTR,
+    UPDATE_INTERVAL, area_code,
+)
 
 _LOGGER = logging.getLogger(__name__)
-
-SCAN_INTERVAL = timedelta(seconds=7200)
 
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
     vol.Required(CONF_AREA): cv.string,
@@ -63,7 +63,7 @@ async def async_setup_entry(hass, config_entry, async_add_devices):
 
             return rtn
         except Exception as err:
-            raise UpdateFailed(f"[{DOMAIN}] Error communicating with API: {err}")
+            raise UpdateFailed(f"[{DOMAIN}] Error communicating with API: {err}") from err
 
     coordinator = DataUpdateCoordinator(
         hass,
@@ -72,7 +72,7 @@ async def async_setup_entry(hass, config_entry, async_add_devices):
         name="kweather",
         update_method=async_update_life_weather,
         # Polling interval. Will only be polled if there are subscribers.
-        update_interval=timedelta( seconds=3600 ),
+        update_interval=UPDATE_INTERVAL,
     )
 
     await coordinator.async_config_entry_first_refresh()
@@ -81,6 +81,17 @@ async def async_setup_entry(hass, config_entry, async_add_devices):
        sensors += [ kweatherSensor(coordinator, key) ]
 
     async_add_devices(sensors, True)
+
+
+def _validate_life_index(result) -> None:
+    """응답이 생활지수 값을 담은 JSON 객체인지 확인하고, 아니면 이유를 담아 ValueError를 낸다."""
+    if not isinstance(result, dict):
+        raise ValueError(
+            f"응답 형식이 올바르지 않습니다: JSON 객체 대신 "
+            f"{type(result).__name__} 값을 받았습니다"
+        )
+    if not any(f"{key}Factor" in result for key in _ITEMS):
+        raise ValueError("응답 형식이 올바르지 않습니다: 생활지수 값이 없습니다")
 
 
 class KWeatherAPI:
@@ -99,14 +110,16 @@ class KWeatherAPI:
         try:
             session = async_get_clientsession(self._hass)
 
-            url = BASE_URL.format(_AREA_CD[self.area])
+            url = BASE_URL.format(area_code(self.area))
 
             try:
-                self.result = await self._async_get(session, url)
+                result = await self._async_get(session, url)
             except aiohttp.ClientConnectorCertificateError:
                 if not await self._async_complete_certificate_chain(session, url):
                     raise
-                self.result = await self._async_get(session, url)
+                result = await self._async_get(session, url)
+            _validate_life_index(result)
+            self.result = result
             #_LOGGER.error(f"[{DOMAIN}] %s", self.result)
 
         except Exception as ex:

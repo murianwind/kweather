@@ -1,4 +1,6 @@
 """kweather constants."""
+from datetime import timedelta
+
 DOMAIN   = "kweather"
 PLATFORM = [ "sensor" ]
 
@@ -22,6 +24,14 @@ _AREA_CD = {
 }
 
 CONF_AREA = 'area'
+
+
+def area_code(area: str | None) -> str | None:
+    """지역 번호에 맞는 케이웨더 지역 코드를 돌려준다. 모르는 지역이면 None."""
+    return _AREA_CD.get(area)
+
+# 생활지수를 다시 받는 주기
+UPDATE_INTERVAL = timedelta(hours=1)
 
 _ITEMS  = {
     "picnic"     : ["나들이", "mdi:island"],

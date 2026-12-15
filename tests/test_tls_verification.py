@@ -24,7 +24,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from yarl import URL
 
-from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
+from custom_components.kweather.const import BASE_URL, DOMAIN, _ITEMS, area_code
 
 from .tls_helpers import (
     AIA_URL,
@@ -40,7 +40,7 @@ from .tls_helpers import (
 pytestmark = pytest.mark.usefixtures("resolver")
 
 AREA = "01"
-URL_API = BASE_URL.format(_AREA_CD[AREA])
+URL_API = BASE_URL.format(area_code(AREA))
 
 
 def _api_response() -> dict:
