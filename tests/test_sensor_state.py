@@ -85,7 +85,5 @@ async def test_refresh_shows_new_value_and_time(
 
     state = hass.states.get(PICNIC)
     assert state.state == "30"
-    assert state.attributes["syncdate"] != first.attributes["syncdate"]
-    assert datetime.strptime(state.attributes["syncdate"], SYNCDATE_FORMAT) > datetime.strptime(
-        first.attributes["syncdate"], SYNCDATE_FORMAT
-    )
+    assert first.attributes["syncdate"] == "2026-12-15 09:00:00"
+    assert state.attributes["syncdate"] == "2026-12-15 10:00:01"
