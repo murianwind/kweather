@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
+from custom_components.kweather.const import BASE_URL, DOMAIN, _ITEMS, area_code
 
 AREA = "01"
 CURRENT_DEVICE = (DOMAIN, "living_jisu")
@@ -37,7 +37,7 @@ def _api_response() -> dict:
 
 async def _given_kweather_is_set_up(hass: HomeAssistant, aioclient_mock) -> MockConfigEntry:
     """Given kweather 통합이 설정되어 센서가 동작 중이다."""
-    aioclient_mock.get(BASE_URL.format(_AREA_CD[AREA]), json=_api_response())
+    aioclient_mock.get(BASE_URL.format(area_code(AREA)), json=_api_response())
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="서울/경기",

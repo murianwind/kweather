@@ -12,7 +12,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kweather.const import BASE_URL, CONF_AREA, DOMAIN, _AREA_CD, _ITEMS
+from custom_components.kweather.const import BASE_URL, CONF_AREA, DOMAIN, _ITEMS, area_code
 
 
 async def test_yaml_config_is_reported_and_ignored(
@@ -53,7 +53,7 @@ async def test_entry_imported_earlier_still_loads_and_unloads(
     """Scenario: 예전에 YAML 가져오기로 만든 항목도 그대로 불러오고 내릴 수 있다."""
     # Given 가져오기 단계로 만들어진 kweather 항목이 있다
     aioclient_mock.get(
-        BASE_URL.format(_AREA_CD["01"]),
+        BASE_URL.format(area_code("01")),
         json={f"{key}Factor": "50" for key in _ITEMS},
     )
     entry = MockConfigEntry(

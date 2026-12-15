@@ -16,10 +16,10 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.kweather.const import BASE_URL, DOMAIN, _AREA_CD, _ITEMS
+from custom_components.kweather.const import BASE_URL, DOMAIN, _ITEMS, area_code
 
 AREA = "01"
-URL_API = BASE_URL.format(_AREA_CD[AREA])
+URL_API = BASE_URL.format(area_code(AREA))
 
 
 def _api_response() -> dict:
@@ -144,3 +144,15 @@ async def test_bad_response_at_first_setup_creates_no_sensors(
 
     assert _sensor_states(hass) == set()
     assert "응답 형식이 올바르지 않습니다" in caplog.text
+
+
+async def test_partial_response_fills_only_received_values(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 생활지수 값이 일부만 오면 받은 값만 채우고 나머지 센서는 '-'로 둔다."""
+    aioclient_mock.get(URL_API, json={"picnicFactor": "70"})
+    entry = _given_entry(hass)
+
+    await _when_entry_is_set_up(hass, entry)
+
+    assert sorted(_sensor_states(hass)) == ["-", "70"]
