@@ -32,6 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # 발급자 주소를 따라가는 최대 단계 수. 보통 중간 인증서는 1~2단계다.
 MAX_DEPTH = 3
+# 단계마다 시도할 발급자 주소 수. 보통 하나, 많아야 둘이다.
+MAX_ISSUER_URLS = 3
 # 인증서 파일 하나의 최대 크기. 보통 수 KB다. 이보다 크면 더 읽지 않는다.
 MAX_CERT_BYTES = 64 * 1024
 _READ_CHUNK = 8 * 1024
@@ -207,10 +209,10 @@ async def async_fetch_intermediates(
 async def _async_fetch_issuer(
     session: aiohttp.ClientSession, cert: x509.Certificate
 ) -> list[x509.Certificate]:
-    """cert의 발급자 주소를 차례로 시도해 처음 받은 중간 인증서들을 돌려준다."""
-    for url in ca_issuer_urls(cert):
-        if not is_fetchable_url(url):
-            continue
+    """cert의 발급자 주소를 앞에서부터 MAX_ISSUER_URLS개까지 시도해
+    처음 받은 중간 인증서들을 돌려준다."""
+    urls = [url for url in ca_issuer_urls(cert) if is_fetchable_url(url)]
+    for url in urls[:MAX_ISSUER_URLS]:
         body = await _async_download(session, url)
         if body is None:
             continue
