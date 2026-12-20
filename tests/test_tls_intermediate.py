@@ -319,15 +319,20 @@ class _FakeWriter:
         return None
 
 
-class _NoCertificateSslObject:
-    def getpeercert(self, binary_form: bool = False):
-        return None
+class _PeerCertificateSslObject:
+    """getpeercert가 정해 둔 값을 돌려주는 TLS 세션."""
+
+    def __init__(self, der: bytes | None) -> None:
+        self._der = der
+
+    def getpeercert(self, binary_form: bool = False) -> bytes | None:
+        return self._der
 
 
 @pytest.mark.parametrize(
     "ssl_object",
-    [None, _NoCertificateSslObject()],
-    ids=["no_tls_session", "no_peer_certificate"],
+    [None, _PeerCertificateSslObject(None), _PeerCertificateSslObject(b"")],
+    ids=["no_tls_session", "no_peer_certificate", "empty_peer_certificate"],
 )
 async def test_missing_peer_certificate_raises_value_error(
     monkeypatch: pytest.MonkeyPatch, ssl_object

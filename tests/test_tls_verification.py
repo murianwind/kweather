@@ -238,17 +238,23 @@ async def test_cached_setting_is_rebuilt_when_server_certificate_changes(
     assert _sensor_states(hass) == ["50"] * len(_ITEMS)
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [OSError("connection reset"), ValueError("서버 인증서를 읽지 못함")],
+    ids=["connection_reset", "no_peer_certificate"],
+)
 async def test_failure_while_completing_chain_keeps_original_error_in_log(
     hass: HomeAssistant,
+    failure: Exception,
     aioclient_mock,
     pki: Pki,
     peer_certificate,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Scenario: 중간 인증서를 받는 도중 오류가 나도 원래 인증서 오류가 로그에 남는다."""
-    # Given 서버가 중간 인증서를 빠뜨리고, 서버 인증서를 읽는 연결도 끊긴다
+    # Given 서버가 중간 인증서를 빠뜨리고, 서버 인증서를 읽는 단계도 실패한다
     FakeKWeatherServer(aioclient_mock, pki.leaf, pki.leaf_key)
-    peer_certificate.side_effect = OSError("connection reset")
+    peer_certificate.side_effect = failure
     aioclient_mock.get(URL_API, json=_api_response())
 
     # When kweather 통합을 설정한다
