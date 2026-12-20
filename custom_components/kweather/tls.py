@@ -135,7 +135,7 @@ async def async_fetch_peer_certificate(host: str, port: int = 443) -> x509.Certi
     """서버에 붙어 서버 인증서를 읽는다.
 
     발급자 주소를 알아내려고 인증서만 읽고 바로 끊는다. 이 연결로는 데이터를
-    주고받지 않으므로 검증하지 않는 설정을 쓴다.
+    주고받지 않으므로 검증하지 않는 설정을 쓴다. 인증서를 얻지 못하면 ValueError.
     """
     async with asyncio.timeout(FETCH_TIMEOUT):
         _, writer = await asyncio.open_connection(
@@ -145,12 +145,15 @@ async def async_fetch_peer_certificate(host: str, port: int = 443) -> x509.Certi
             server_hostname=host,
         )
     try:
-        der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+        ssl_object = writer.get_extra_info("ssl_object")
+        der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
     finally:
         writer.close()
         with contextlib.suppress(OSError, TimeoutError):
             async with asyncio.timeout(FETCH_TIMEOUT):
                 await writer.wait_closed()
+    if not der:
+        raise ValueError(f"{host} 서버 인증서를 읽지 못함")
     return x509.load_der_x509_certificate(der)
 
 
