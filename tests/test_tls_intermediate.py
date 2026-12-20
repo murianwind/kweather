@@ -301,6 +301,59 @@ async def test_peer_certificate_is_read_from_server(pki: Pki, socket_enabled) ->
         await server.wait_closed()
 
 
+class _FakeWriter:
+    """서버 인증서를 내주지 못하는 연결."""
+
+    def __init__(self, ssl_object) -> None:
+        self._ssl_object = ssl_object
+        self.closed = False
+
+    def get_extra_info(self, name: str):
+        assert name == "ssl_object"
+        return self._ssl_object
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def wait_closed(self) -> None:
+        return None
+
+
+class _PeerCertificateSslObject:
+    """getpeercert가 정해 둔 값을 돌려주는 TLS 세션."""
+
+    def __init__(self, der: bytes | None) -> None:
+        self._der = der
+
+    def getpeercert(self, binary_form: bool = False) -> bytes | None:
+        return self._der
+
+
+@pytest.mark.parametrize(
+    "ssl_object",
+    [None, _PeerCertificateSslObject(None), _PeerCertificateSslObject(b"")],
+    ids=["no_tls_session", "no_peer_certificate", "empty_peer_certificate"],
+)
+async def test_missing_peer_certificate_raises_value_error(
+    monkeypatch: pytest.MonkeyPatch, ssl_object
+) -> None:
+    """Scenario: 서버 인증서를 읽지 못하면 ValueError를 내고 연결은 닫는다."""
+    # Given 연결은 됐지만 서버 인증서를 얻을 수 없다
+    writer = _FakeWriter(ssl_object)
+
+    async def fake_open_connection(*args, **kwargs):
+        return None, writer
+
+    monkeypatch.setattr(asyncio, "open_connection", fake_open_connection)
+
+    # When 서버 인증서를 읽는다
+    # Then 호출하는 쪽이 처리하는 ValueError가 난다
+    with pytest.raises(ValueError):
+        await tls.async_fetch_peer_certificate("127.0.0.1", 443)
+    # And 연결은 닫혀 있다
+    assert writer.closed
+
+
 async def test_issuer_urls_per_step_are_capped(
     hass: HomeAssistant, pki: Pki, aioclient_mock
 ) -> None:
