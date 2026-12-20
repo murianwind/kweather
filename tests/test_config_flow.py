@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kweather.const import DOMAIN
+from custom_components.kweather.const import AREAS, DOMAIN, Area, area_code
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +28,15 @@ def _existing_entry(hass: HomeAssistant) -> MockConfigEntry:
     )
     entry.add_to_hass(hass)
     return entry
+
+
+def _area_choices(result: dict) -> dict[str, str]:
+    """추가 화면의 지역 선택지(번호: 이름)."""
+    return next(
+        validator.container
+        for key, validator in result["data_schema"].schema.items()
+        if key == "area"
+    )
 
 
 async def _when_user_opens_flow(hass: HomeAssistant) -> dict:
@@ -99,3 +108,36 @@ async def test_area_defaults_to_seoul_gyeonggi(hass: HomeAssistant) -> None:
     # Then 서울/경기 항목이 만들어진다
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "서울/경기"
+
+
+async def test_every_area_on_form_has_area_code(hass: HomeAssistant) -> None:
+    """Scenario: 설정 화면에서 고를 수 있는 지역마다 케이웨더 지역 코드가 있다."""
+    result = await _when_user_opens_flow(hass)
+
+    choices = _area_choices(result)
+    assert choices
+    assert all(area_code(area) is not None for area in choices)
+
+
+async def test_area_added_to_table_appears_on_form_and_has_code(
+    hass: HomeAssistant,
+) -> None:
+    """Scenario: 지역 표 한 곳에 지역을 더하면 설정 화면과 지역 코드에 함께 쓰인다."""
+    # Given 지역 표에 새 지역을 더한다
+    with patch.dict(AREAS, {"99": Area("시험지역", "11Z00000")}):
+        # When 추가 화면을 연다
+        result = await _when_user_opens_flow(hass)
+
+        # Then 새 지역이 이름과 함께 선택지에 있다
+        assert _area_choices(result)["99"] == "시험지역"
+        # And 지역 코드도 그 표에서 찾는다
+        assert area_code("99") == "11Z00000"
+
+        # When 새 지역을 고른다
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"area": "99"}
+        )
+
+    # Then 항목 이름은 지역 이름이다
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "시험지역"

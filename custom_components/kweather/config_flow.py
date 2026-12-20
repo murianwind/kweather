@@ -6,23 +6,10 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 
-from .const import CONF_AREA, DOMAIN
+from .const import CONF_AREA, DOMAIN, area_names
 
 # 추가 화면에서 미리 골라 둘 지역 (서울/경기)
 DEFAULT_AREA = '01'
-
-_AREA = {
-    '01' : '서울/경기',
-    '02' : '강원영서',
-    '03' : '강원영동',
-    '04' : '충청북도',
-    '05' : '충청남도',
-    '06' : '경상북도',
-    '07' : '경상남도',
-    '08' : '전라북도',
-    '09' : '전라남도',
-    '10' : '제주도'
-}
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,7 +38,7 @@ class KWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             uuid = 'kweather-area-{}'.format(self._area)
             await self.async_set_unique_id(uuid)
 
-            return self.async_create_entry(title=_AREA[self._area], data=user_input)
+            return self.async_create_entry(title=area_names()[self._area], data=user_input)
 
         return self._show_user_form(errors)
 
@@ -59,7 +46,7 @@ class KWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def _show_user_form(self, errors=None):
         schema = vol.Schema(
             {
-                vol.Required(CONF_AREA, default=DEFAULT_AREA): vol.In(_AREA),
+                vol.Required(CONF_AREA, default=DEFAULT_AREA): vol.In(area_names()),
             }
         )
 
