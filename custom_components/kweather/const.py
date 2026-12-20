@@ -42,6 +42,8 @@ def area_names() -> dict[str, str]:
 
 def area_code(area: str | None) -> str | None:
     """지역 번호에 맞는 케이웨더 지역 코드를 돌려준다. 모르는 지역이면 None."""
+    if area is None:
+        return None
     found = AREAS.get(area)
     return found.code if found else None
 
