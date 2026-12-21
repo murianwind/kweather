@@ -42,9 +42,13 @@ async def test_new_install_uses_item_entity_ids_and_names(
     HA 2026.12부터 기기가 있는 엔티티의 화면 이름은 기기 이름 뒤에 엔티티 이름을 붙인다."""
     await _given_installed(hass, aioclient_mock)
 
+    registry = er.async_get(hass)
     for key, (label, _icon) in _ITEMS.items():
-        state = hass.states.get(f"sensor.kweather_{key.lower()}")
+        entity_id = f"sensor.kweather_{key.lower()}"
+        state = hass.states.get(entity_id)
         assert state is not None, key
+        # 센서 자체 이름은 "<항목>지수"이고, 화면 이름은 HA가 기기 이름을 앞에 붙인 것이다
+        assert registry.async_get(entity_id).original_name == f"{label}지수"
         assert state.name == f"{DEVICE_NAME} {label}지수"
 
 
@@ -78,3 +82,19 @@ async def test_registered_sensors_keep_their_entity_ids(
     assert hass.states.get("sensor.my_picnic").name == f"{DEVICE_NAME} 나들이지수"
     assert hass.states.get("sensor.kweather_picnic") is None
     assert hass.states.get("sensor.kweather_lundary").name == f"{DEVICE_NAME} 빨래지수"
+
+
+async def test_user_renamed_sensor_keeps_its_name_after_reload(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 사용자가 바꾼 센서 이름은 통합을 다시 불러와도 덮어쓰지 않는다."""
+    entry = _given_entry(hass)
+    await _given_installed(hass, aioclient_mock, entry)
+    registry = er.async_get(hass)
+    registry.async_update_entity("sensor.kweather_picnic", name="소풍")
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get("sensor.kweather_picnic").name == "소풍"
+    assert registry.async_get("sensor.kweather_picnic").original_name == "나들이지수"
