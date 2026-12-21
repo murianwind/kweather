@@ -6,7 +6,7 @@ Feature: 고정해 둔 GitHub 액션 버전을 Dependabot이 알려 준다
     When 설정을 읽으면
     Then version 2 형식이고
     And github-actions를 저장소 루트에서 매주 확인하며
-    And pip은 확인하지 않는다 (Pillow 고정 버전과 따로 올라가 실패하는 PR을 막기 위해)
+    And pip은 확인하지 않는다 (테스트 의존성은 상한 없이 늘 최신을 받으므로)
 
   Scenario: 워크플로의 액션이 모두 커밋 해시로 고정돼 있다
     Given .github/workflows 아래의 워크플로 파일

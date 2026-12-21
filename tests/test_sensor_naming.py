@@ -1,15 +1,18 @@
 """Feature: 생활지수 센서는 늘 같은 ID와 이름을 쓴다
 
   새로 설치하면 엔티티 ID는 sensor.kweather_<항목>이고 이름은 "<항목>지수"이다.
+  화면 이름(friendly_name)은 HA가 기기 이름을 앞에 붙인 "K-Weather 생활지수 <항목>지수"이다.
   이름은 언제 읽어도 같은 값이다.
 """
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.kweather.const import BASE_URL, DOMAIN, _ITEMS, area_code
 
 AREA = "01"
+# 센서가 붙는 기기 이름(sensor.py device_info)
+DEVICE_NAME = "K-Weather 생활지수"
 
 
 def _given_entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -34,13 +37,15 @@ async def _given_installed(
 async def test_new_install_uses_item_entity_ids_and_names(
     hass: HomeAssistant, aioclient_mock
 ) -> None:
-    """Scenario: 새로 설치하면 항목마다 정해진 엔티티 ID와 '…지수' 이름이 붙는다."""
+    """Scenario: 새로 설치하면 항목마다 정해진 엔티티 ID와 '…지수' 이름이 붙는다.
+
+    HA 2026.12부터 기기가 있는 엔티티의 화면 이름은 기기 이름 뒤에 엔티티 이름을 붙인다."""
     await _given_installed(hass, aioclient_mock)
 
     for key, (label, _icon) in _ITEMS.items():
         state = hass.states.get(f"sensor.kweather_{key.lower()}")
         assert state is not None, key
-        assert state.name == f"{label}지수"
+        assert state.name == f"{DEVICE_NAME} {label}지수"
 
 
 async def test_name_is_same_every_time(hass: HomeAssistant, aioclient_mock) -> None:
@@ -70,6 +75,6 @@ async def test_registered_sensors_keep_their_entity_ids(
 
     await _given_installed(hass, aioclient_mock, entry)
 
-    assert hass.states.get("sensor.my_picnic").name == "나들이지수"
+    assert hass.states.get("sensor.my_picnic").name == f"{DEVICE_NAME} 나들이지수"
     assert hass.states.get("sensor.kweather_picnic") is None
-    assert hass.states.get("sensor.kweather_lundary").name == "빨래지수"
+    assert hass.states.get("sensor.kweather_lundary").name == f"{DEVICE_NAME} 빨래지수"

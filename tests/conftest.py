@@ -10,12 +10,6 @@ from .tls_helpers import Pki
 PUBLIC_ADDRESS = "1.1.1.1"
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """custom_components/kweather를 불러올 수 있게 한다."""
-    yield
-
-
 @pytest.fixture
 def pki(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Pki:
     """Given 시험용 최상위 인증서만 신뢰한다."""

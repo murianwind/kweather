@@ -10,7 +10,7 @@ from homeassistant.const import CONF_MONITORED_CONDITIONS
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.kweather.const import BASE_URL, CONF_AREA, DOMAIN, _ITEMS, area_code
 
