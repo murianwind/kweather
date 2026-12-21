@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.kweather.const import BASE_URL, DOMAIN, _ITEMS, area_code
 
@@ -88,7 +88,7 @@ async def test_user_can_remove_current_device(
     """Scenario: 지금 쓰는 기기를 지우면 기기와 센서가 함께 사라진다."""
     entry = await _given_kweather_is_set_up(hass, aioclient_mock)
     device_registry = dr.async_get(hass)
-    device = device_registry.async_get_device(identifiers={CURRENT_DEVICE})
+    device = device_registry.async_get_device_by_identifier(CURRENT_DEVICE, entry.entry_id)
     assert device is not None
     assert len(_kweather_entities(hass, device.id)) == len(_ITEMS)
     assert len(hass.states.async_entity_ids("sensor")) == len(_ITEMS)
@@ -122,7 +122,7 @@ async def test_user_can_remove_old_device_left_by_identifier_change(
     # Then 옛 기기만 사라지고 지금 기기와 센서는 그대로다
     assert response["success"], response
     assert device_registry.async_get(old_device.id) is None
-    current = device_registry.async_get_device(identifiers={CURRENT_DEVICE})
+    current = device_registry.async_get_device_by_identifier(CURRENT_DEVICE, entry.entry_id)
     assert current is not None
     assert len(_kweather_entities(hass, current.id)) == len(_ITEMS)
 
@@ -133,7 +133,7 @@ async def test_removed_device_comes_back_after_reload(
     """Scenario: 지운 기기는 통합을 다시 불러오면 센서와 함께 돌아온다."""
     entry = await _given_kweather_is_set_up(hass, aioclient_mock)
     device_registry = dr.async_get(hass)
-    device = device_registry.async_get_device(identifiers={CURRENT_DEVICE})
+    device = device_registry.async_get_device_by_identifier(CURRENT_DEVICE, entry.entry_id)
     response = await _when_user_removes_device(hass, hass_ws_client, entry, device)
     assert response["success"], response
 
@@ -142,7 +142,7 @@ async def test_removed_device_comes_back_after_reload(
     await hass.async_block_till_done()
 
     # Then 기기와 센서 12개가 다시 만들어진다
-    restored = device_registry.async_get_device(identifiers={CURRENT_DEVICE})
+    restored = device_registry.async_get_device_by_identifier(CURRENT_DEVICE, entry.entry_id)
     assert restored is not None
     assert len(_kweather_entities(hass, restored.id)) == len(_ITEMS)
 

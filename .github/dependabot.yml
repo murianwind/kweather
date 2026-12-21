@@ -1,6 +1,6 @@
 # 워크플로에서 커밋 해시로 고정한 액션의 새 버전을 매주 확인합니다.
-# pip(requirements_test.txt)은 넣지 않습니다: pytest-homeassistant-custom-component와
-# Pillow 고정 버전이 따로 올라가면 실패하는 PR이 생기기 때문입니다.
+# pip(requirements_test.txt)은 넣지 않습니다: 테스트 의존성은 상한 없이 늘 최신 HA를
+# 받으므로 올릴 버전이 없고, HA가 고정한 Pillow 같은 패키지를 따로 올리면 실패하기 때문입니다.
 version: 2
 updates:
   - package-ecosystem: github-actions
