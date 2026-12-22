@@ -83,3 +83,21 @@ def test_helper_abort_is_detected() -> None:
     """Scenario: HA 도우미로 중단하는 흐름도 그 이유를 문구 검사 대상에 넣는다."""
     source = 'self._abort_if_unique_id_configured()\nreturn self.async_abort(reason="x")'
     assert _abort_reasons_in(source) == {"already_configured", "x"}
+
+
+@pytest.mark.parametrize("language", ["ko", "en"])
+def test_translation_exists_for_language(language: str) -> None:
+    """Scenario: 한국어와 영어 화면에서 쓸 번역 파일이 있다.
+
+    커스텀 통합은 strings.json이 아니라 translations 폴더의 파일만 읽는다.
+    """
+    assert (COMPONENT_DIR / "translations" / f"{language}.json").is_file()
+
+
+@pytest.mark.parametrize("path", TRANSLATIONS, ids=lambda p: p.name)
+def test_translation_has_no_reference_keys(path: Path) -> None:
+    """Scenario: 번역 파일에는 [%key:...] 참조 대신 실제 문구가 있다.
+
+    커스텀 통합의 번역 파일에서는 참조가 풀리지 않아 그대로 화면에 보인다.
+    """
+    assert not [v for v in _values(_load(path)) if "[%key:" in v]
