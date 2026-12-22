@@ -1,136 +1,14 @@
 """Support for K-Weather Living Jisu Sensors."""
-import logging
-import ssl
-import aiohttp
-from yarl import URL
-
-from datetime import datetime
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.helpers.update_coordinator import UpdateFailed
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import tls
-from .const import (
-    DOMAIN, MODEL, MANUFAC, SW_VERSION, BASE_URL, CONF_AREA, _ITEMS, _ATTR,
-    UPDATE_INTERVAL, area_code,
-)
+from .const import DOMAIN, MODEL, MANUFAC, SW_VERSION, _ITEMS, _ATTR
 
-_LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass, config_entry, async_add_devices):
     """Add a entity from a config_entry."""
-    area = config_entry.data[CONF_AREA]
-
-    sensors = []
-
-    api = KWeatherAPI(area, hass)
-
-    async def async_update_life_weather():
-        try:
-            # handled by the data update coordinator.
-            await api.async_update()
-
-            data = api.result
-
-            rtn = {}
-
-            for key in data:
-                rtn[key] = data[key]
-
-            #_LOGGER.error(f"[{DOMAIN}] async_update_life_weather() Error, %s", rtn )
-
-            dt = datetime.now()
-            syncdate = dt.strftime("%Y-%m-%d %H:%M:%S")
-            rtn['syncdate'] = syncdate
-
-            return rtn
-        except Exception as err:
-            raise UpdateFailed(f"[{DOMAIN}] Error communicating with API: {err}") from err
-
-    coordinator = DataUpdateCoordinator(
-        hass,
-        _LOGGER,
-        # Name of the data. For logging purposes.
-        name="kweather",
-        update_method=async_update_life_weather,
-        # Polling interval. Will only be polled if there are subscribers.
-        update_interval=UPDATE_INTERVAL,
-    )
-
-    await coordinator.async_config_entry_first_refresh()
-
-    for key in _ITEMS:
-       sensors += [ kweatherSensor(coordinator, key) ]
-
-    async_add_devices(sensors)
-
-
-def _validate_life_index(result) -> None:
-    """응답이 생활지수 값을 담은 JSON 객체인지 확인하고, 아니면 이유를 담아 ValueError를 낸다."""
-    if not isinstance(result, dict):
-        raise ValueError(
-            f"응답 형식이 올바르지 않습니다: JSON 객체 대신 "
-            f"{type(result).__name__} 값을 받았습니다"
-        )
-    if not any(f"{key}Factor" in result for key in _ITEMS):
-        raise ValueError("응답 형식이 올바르지 않습니다: 생활지수 값이 없습니다")
-
-
-class KWeatherAPI:
-    """KWeather API."""
-
-    def __init__(self, area, hass):
-        """Initialize the KWeather API.."""
-        self._hass  = hass
-        self.area   = area
-        self.result = {}
-        # 서버가 빠뜨린 중간 인증서를 더한 검증 설정. 필요할 때 만들고 다시 쓴다.
-        self._ssl_context: ssl.SSLContext | None = None
-
-    async def async_update(self):
-        """Update function for updating api information."""
-        try:
-            session = async_get_clientsession(self._hass)
-
-            url = BASE_URL.format(area_code(self.area))
-
-            try:
-                result = await self._async_get(session, url)
-            except aiohttp.ClientConnectorCertificateError:
-                if not await self._async_complete_certificate_chain(session, url):
-                    raise
-                result = await self._async_get(session, url)
-            _validate_life_index(result)
-            self.result = result
-            #_LOGGER.error(f"[{DOMAIN}] %s", self.result)
-
-        except Exception as ex:
-            _LOGGER.error(f'[{DOMAIN}]Failed to update KWeather API status Error: %s', ex)
-            raise
-
-    async def _async_get(self, session, url):
-        response = await session.get(
-            url, timeout=30, ssl=self._ssl_context or True
-        )
-        response.raise_for_status()
-        return await response.json()
-
-    async def _async_complete_certificate_chain(self, session, url) -> bool:
-        """서버 인증서 검증에 실패했을 때 빠진 중간 인증서를 받아 검증 설정을 만든다."""
-        try:
-            leaf = await tls.async_fetch_peer_certificate(URL(url).host)
-            context = await tls.async_build_completing_context(self._hass, session, leaf)
-        except (OSError, TimeoutError, ValueError) as err:
-            # 원래 인증서 오류가 로그에 남도록 이 단계의 오류는 삼킨다.
-            _LOGGER.debug("[%s] 중간 인증서를 받지 못함: %s", DOMAIN, err)
-            return False
-        if context is None:
-            return False
-        _LOGGER.debug("[%s] 서버가 빠뜨린 중간 인증서를 받아 검증에 더함", DOMAIN)
-        self._ssl_context = context
-        return True
+    coordinator = config_entry.runtime_data
+    async_add_devices(kweatherSensor(coordinator, key) for key in _ITEMS)
 
 
 class kweatherSensor(CoordinatorEntity, SensorEntity):
