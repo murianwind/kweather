@@ -104,3 +104,9 @@ def _section_h2(title: str) -> str:
     rest = README[start + len(title) + 3 :]
     end = re.search(r"^## ", rest, re.MULTILINE)
     return rest[: end.start()] if end else rest
+
+
+def test_display_name_note_states_ha_version() -> None:
+    """Scenario: 기기 이름이 앞에 붙는 화면 이름 안내는 HA 2026.12부터라고 밝힌다."""
+    line = next(l for l in _section("생활지수").splitlines() if "K-Weather 생활지수 세차지수" in l)
+    assert "2026.12" in line
