@@ -124,7 +124,7 @@ async def test_api_session_verifies_tls_certificate(
 
     # When kweather 통합을 설정해 첫 갱신을 한다
     with patch(
-        "custom_components.kweather.sensor.async_get_clientsession",
+        "custom_components.kweather.coordinator.async_get_clientsession",
         side_effect=_record,
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -262,7 +262,7 @@ async def test_failure_while_completing_chain_keeps_original_error_in_log(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    # Then 센서는 만들어지지 않는다 (나중에 다시 시도한다)
+    # Then 센서는 만들어지지 않는다 (항목은 다시 시도 상태가 된다)
     assert _sensor_states(hass) == []
     # And 오류 로그에는 원래 인증서 검증 실패가 남는다
     errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
