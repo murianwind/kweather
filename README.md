@@ -1,18 +1,18 @@
 # 케이웨더 생활지수 Sensor
 
-![HAKC)][hakc-shield]
-![Version v1.3.4][version-shield]
+![HAKC][hakc-shield] ![Version][version-shield]
 
 케이웨더 생활지수(K-Weather Living Jisu) Sensor 입니다.<br>
 - 검은별31님께서 쓰셨던 카페글(<https://cafe.naver.com/koreassistant/809>)을 보고 센서로 만들어 봤습니다.
-- 케이웨더 생활지수에서 제공되는 나들이, 빨래, 세차, 불조심, 운동, 공해, 부패, 자외선, 난방, 감기, 냉방, 불쾌지수를 센서를 생성합니다.
+- 케이웨더 생활지수에서 제공되는 나들이, 빨래, 세차, 불조심, 운동, 공해, 부패, 자외선, 냉방, 난방, 불쾌, 감기지수 센서를 생성합니다.
+- miumida님이 만든 [kweather](https://github.com/miumida/kweather)를 이어받아 관리하는 저장소입니다.
 
-![screenshot_1](https://github.com/miumida/kweather/blob/master/img/Screenshot_1.png?raw=true)<br>
-![screenshot_2](https://github.com/miumida/kweather/blob/master/img/Screenshot_2.png?raw=true)<br>
+![screenshot_1](img/Screenshot_1.png)<br>
+![screenshot_2](img/Screenshot_2.png)<br>
 
 통합구성요소 적용<br>
-![integrations_01](https://github.com/miumida/kweather/blob/master/img/integrations_01.png?raw=true)<br>
-![integrations_02](https://github.com/miumida/kweather/blob/master/img/integrations_02.png?raw=true)<br>
+![integrations_01](img/integrations_01.png)<br>
+![integrations_02](img/integrations_02.png)<br>
 <br><br>
 ## Version history
 | Version | Date        | 내용            |
@@ -30,7 +30,7 @@
 | v1.3.0    | 2022.09.24  | Renewal |
 | v1.3.1    | 2023.07.20  | DeviceEntryType -> entry_type |
 | v1.3.2    | 2023.07.29  | DeviceEntryType 원복 |
-| v1.3.4.   | 2025.06.17  | Fixed bug |
+| v1.3.4    | 2025.06.17  | Fixed bug |
 
 <br><br>
 ## Installation
@@ -40,19 +40,22 @@
 - Home-Assistant 를 재시작합니다<br>
 - 아래 Usage대로 통합구성요소 화면에서 추가합니다. configuration.yaml 설정은 지원하지 않습니다.<br>
 ### HACS
-- HACS > SETTINGS 메뉴 선택
-- ADD CUSTOM REPOSITORY에 'https://github.com/miumida/kweather' 입력하고 Category에 'integration' 선택 후, 저장
-- HACS > INTEGRATIONS 메뉴 선택 후, 검색하여 설치
+- HACS 화면 오른쪽 위 메뉴(⋮) > 사용자 지정 저장소(Custom repositories)를 선택합니다.
+- 저장소에 `https://github.com/murianwind/kweather` 를 넣고 유형(Type)은 `Integration`을 골라 추가합니다.
+- HACS에서 `[KR] K-Weather 생활지수`를 검색해 내려받고 Home-Assistant 를 재시작합니다.
 
 <br><br>
 ## Usage
 ### Custom Integration
-- 구성 > 통합구성요소 > 통합구성요소 추가하기 > K-Weather 생활지수 선택 > 지역(area) 입력후, 확인.
+- 설정 > 기기 및 서비스 > 통합구성요소 추가하기 > `K-Weather 생활지수` 선택 > 지역을 고른 뒤 확인합니다.
+- 지역은 하나만 설정할 수 있습니다. 다른 지역으로 바꾸려면 통합구성요소를 삭제하고 다시 추가합니다.
+- 생활지수는 한 시간마다 다시 받습니다.
+- Home-Assistant 를 시작할 때 케이웨더 서버에 연결하지 못하면 통합구성요소가 '다시 시도 중'으로 보이고, 연결되면 센서가 저절로 만들어집니다.
 <br><br>
-### 지역코드(area)
-- 아래 표를 참고하여 지역코드를 적습니다.
+### 지역
+- 설정 화면의 목록에서 아래 지역 중 하나를 고릅니다.
 
-|코드|지역|
+|번호|지역|
 |--|-------|
 |01|서울/경기|
 |02|강원영서 |
@@ -68,6 +71,7 @@
 <br><br>
 ### 생활지수
 - 아래 표의 항목들이 지수센서로 등록됩니다. 엔티티 ID는 `sensor.kweather_<코드 소문자>` 입니다(예: `sensor.kweather_carwash`).
+- 센서 이름은 `<항목>지수`(예: 세차지수)이고, 화면에는 기기 이름을 앞에 붙인 `K-Weather 생활지수 세차지수`처럼 보입니다.
 - 빨래 코드는 원래 철자인 `lundary`를 그대로 씁니다. 이미 만든 자동화와 대시보드가 깨지지 않도록 엔티티 ID도 `sensor.kweather_lundary`로 유지합니다.
 
 |코드|항목|
@@ -84,6 +88,9 @@
 |heat  |난방| 
 |discomfort     |불쾌| 
 |influ     |감기| 
+
+- 센서 상태는 지수 값입니다. 속성에는 케이웨더가 준 `Name`(항목 이름), `Factor`(지수 값), `Discription`(설명, 원래 철자 그대로)과 마지막으로 받은 시각 `syncdate`가 들어갑니다. 값이 없으면 `-`로 보입니다.
+- 센서 12개는 `K-Weather 생활지수` 기기 하나에 묶입니다. 기기 화면에서 기기를 삭제할 수 있고, 통합구성요소를 다시 불러오면 다시 만들어집니다.
 
 <br><br>
 ## Lovelace
@@ -102,5 +109,5 @@
 <a href="https://www.buymeacoffee.com/miumida" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/white_img.png" alt="Buy Me A Coffee"></a>
 
 
-[version-shield]: https://img.shields.io/badge/version-v1.3.4-orange.svg
+[version-shield]: https://img.shields.io/badge/dynamic/json?label=version&color=orange&url=https%3A%2F%2Fraw.githubusercontent.com%2Fmurianwind%2Fkweather%2Fmaster%2Fcustom_components%2Fkweather%2Fmanifest.json&query=%24.version
 [hakc-shield]: https://img.shields.io/badge/HAKC-Enjoy-blue.svg
