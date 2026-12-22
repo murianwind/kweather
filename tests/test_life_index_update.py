@@ -132,21 +132,21 @@ async def test_entry_without_area_fails_setup_with_clear_reason(
 
 
 async def test_bad_response_at_first_setup_creates_no_sensors(
-    hass: HomeAssistant, aioclient_mock, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant, aioclient_mock
 ) -> None:
     """Scenario: 처음 설정할 때 응답 형식이 잘못되면 센서를 만들지 않고 이유를 남긴다.
 
     첫 갱신에 실패한 항목은 '다시 시도' 상태가 되어 Home Assistant가 나중에 다시 설정한다.
+    이유는 통합 화면의 항목에 보인다.
     """
     aioclient_mock.get(URL_API, json=["점검 중"])
-    caplog.set_level(logging.WARNING)
     entry = _given_entry(hass)
 
     await _when_entry_is_set_up(hass, entry)
 
     assert _sensor_states(hass) == set()
     assert entry.state is ConfigEntryState.SETUP_RETRY
-    assert "응답 형식이 올바르지 않습니다" in caplog.text
+    assert "응답 형식이 올바르지 않습니다" in entry.reason
 
 
 async def test_sensors_appear_after_first_refresh_recovers(
@@ -168,6 +168,26 @@ async def test_sensors_appear_after_first_refresh_recovers(
     # Then 항목이 로드되고 센서가 값을 보여 준다
     assert entry.state is ConfigEntryState.LOADED
     assert _sensor_states(hass) == {"50"}
+
+
+async def test_ongoing_outage_at_startup_does_not_pile_up_error_logs(
+    hass: HomeAssistant, aioclient_mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Scenario: 시작할 때부터 API 장애가 이어지면 다시 시도할 때마다 ERROR 로그를 쌓지 않는다."""
+    # Given API가 계속 실패한다
+    aioclient_mock.get(URL_API, status=503)
+    caplog.set_level(logging.DEBUG)
+    entry = _given_entry(hass)
+    await _when_entry_is_set_up(hass, entry)
+
+    # When 재시도 시간이 여러 번 지나도
+    for _ in range(3):
+        await _when_time_passes(hass, timedelta(minutes=10))
+
+    # Then 항목은 다시 시도 상태를 유지하고, 실제로 여러 번 다시 시도했지만 ERROR 로그는 없다
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert aioclient_mock.call_count > 1
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
 async def test_partial_response_fills_only_received_values(

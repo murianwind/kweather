@@ -81,7 +81,9 @@ class KWeatherAPI:
             #_LOGGER.error(f"[{DOMAIN}] %s", self.result)
 
         except Exception as ex:
-            _LOGGER.error(f'[{DOMAIN}]Failed to update KWeather API status Error: %s', ex)
+            # 실패는 설정 단계에서는 HA가, 주기 갱신에서는 coordinator가 기록한다.
+            # 여기서 ERROR로 남기면 설정을 다시 시도할 때마다 로그가 쌓인다.
+            _LOGGER.debug("[%s] Failed to update KWeather API status Error: %s", DOMAIN, ex)
             raise
 
     async def _async_get(self, session, url):

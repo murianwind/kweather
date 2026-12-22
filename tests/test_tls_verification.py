@@ -6,13 +6,13 @@
   그래도 검증에 실패하면 값을 보여 주지 않고 오류를 남긴다.
 """
 from datetime import timedelta
-import logging
 import ssl
 from unittest.mock import patch
 
 import aiohttp
 from aiohttp.client_reqrep import ConnectionKey
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import aiohttp_client
@@ -243,15 +243,14 @@ async def test_cached_setting_is_rebuilt_when_server_certificate_changes(
     [OSError("connection reset"), ValueError("서버 인증서를 읽지 못함")],
     ids=["connection_reset", "no_peer_certificate"],
 )
-async def test_failure_while_completing_chain_keeps_original_error_in_log(
+async def test_failure_while_completing_chain_keeps_original_error_as_reason(
     hass: HomeAssistant,
     failure: Exception,
     aioclient_mock,
     pki: Pki,
     peer_certificate,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Scenario: 중간 인증서를 받는 도중 오류가 나도 원래 인증서 오류가 로그에 남는다."""
+    """Scenario: 중간 인증서를 받는 도중 오류가 나도 원래 인증서 오류가 설정 실패 이유로 남는다."""
     # Given 서버가 중간 인증서를 빠뜨리고, 서버 인증서를 읽는 단계도 실패한다
     FakeKWeatherServer(aioclient_mock, pki.leaf, pki.leaf_key)
     peer_certificate.side_effect = failure
@@ -264,6 +263,6 @@ async def test_failure_while_completing_chain_keeps_original_error_in_log(
 
     # Then 센서는 만들어지지 않는다 (항목은 다시 시도 상태가 된다)
     assert _sensor_states(hass) == []
-    # And 오류 로그에는 원래 인증서 검증 실패가 남는다
-    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert any("certificate verify failed" in message for message in errors), errors
+    # And 항목은 다시 시도 상태이고, 통합 화면에 보이는 이유는 원래 인증서 검증 실패다
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert "certificate verify failed" in entry.reason
