@@ -73,3 +73,34 @@ def test_screenshots_point_to_files_in_this_repository() -> None:
     for path in images:
         assert not path.startswith("http"), path
         assert (ROOT / path).is_file(), path
+
+
+def test_readme_has_no_version_history_or_support_section() -> None:
+    """Scenario: README에는 예전 버전 이력 표와 후원 안내가 없다."""
+    assert "Version history" not in README
+    assert "Thanks your support" not in README
+    assert "buymeacoffee" not in README
+
+
+def test_references_include_original_repository() -> None:
+    """Scenario: 참조 링크에 원래 저장소(miumida/kweather)가 있다."""
+    assert "https://github.com/miumida/kweather" in _section_h2("참조 링크")
+
+
+def test_manifest_points_to_this_repository_and_owner() -> None:
+    """Scenario: manifest.json의 문서 링크와 담당자는 이 저장소와 murianwind다."""
+    import json
+
+    manifest = json.loads(
+        (ROOT / "custom_components/kweather/manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["documentation"] == "https://github.com/murianwind/kweather"
+    assert manifest["codeowners"] == ["@murianwind"]
+
+
+def _section_h2(title: str) -> str:
+    """'## 제목' 아래부터 다음 '##' 제목 전까지."""
+    start = README.index(f"## {title}")
+    rest = README[start + len(title) + 3 :]
+    end = re.search(r"^## ", rest, re.MULTILINE)
+    return rest[: end.start()] if end else rest
