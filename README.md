@@ -35,10 +35,8 @@
 <br><br>
 ## Installation
 ### Manual
-- HA 설치 경로 아래 custom_components 에 파일을 넣어줍니다.<br>
-  `<config directory>/custom_components/kweather/__init__.py`<br>
-  `<config directory>/custom_components/kweather/manifest.json`<br>
-  `<config directory>/custom_components/kweather/sensor.py`<br>
+- 이 저장소의 `custom_components/kweather` 폴더 전체를 HA 설정 폴더 아래로 복사합니다.<br>
+  복사한 뒤 위치는 `<config directory>/custom_components/kweather/` 입니다. 폴더 안의 파일과 하위 폴더(번역 등)를 모두 넣어야 통합이 로드되고 화면에서 추가할 수 있습니다.<br>
 - Home-Assistant 를 재시작합니다<br>
 - 아래 Usage대로 통합구성요소 화면에서 추가합니다. configuration.yaml 설정은 지원하지 않습니다.<br>
 ### HACS
@@ -69,12 +67,13 @@
 
 <br><br>
 ### 생활지수
-- 아래 표의 항목들이 지수센서로 등록됩니다.
+- 아래 표의 항목들이 지수센서로 등록됩니다. 엔티티 ID는 `sensor.kweather_<코드 소문자>` 입니다(예: `sensor.kweather_carwash`).
+- 빨래 코드는 원래 철자인 `lundary`를 그대로 씁니다. 이미 만든 자동화와 대시보드가 깨지지 않도록 엔티티 ID도 `sensor.kweather_lundary`로 유지합니다.
 
 |코드|항목|
 |--------|------|
 |picnic   |나들이|
-|laundry  |빨래| 
+|lundary  |빨래| 
 |carWash  |세차| 
 |fire     |불조심|
 |fitness |운동|
