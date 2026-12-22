@@ -20,14 +20,16 @@ def _section(title: str) -> str:
     return rest[: end.start()] if end else rest
 
 
-def _table_codes(section: str) -> list[str]:
+def _table_rows(section: str) -> list[tuple[str, str]]:
+    """표의 (코드, 항목) 쌍. 머리 줄과 구분 줄은 뺀다."""
     rows = [line for line in section.splitlines() if line.startswith("|")]
-    return [row.split("|")[1].strip() for row in rows[2:]]
+    return [tuple(cell.strip() for cell in row.split("|")[1:3]) for row in rows[2:]]
 
 
-def test_life_index_table_codes_match_sensor_codes() -> None:
-    """Scenario: 생활지수 표의 코드는 센서를 만드는 코드와 같다."""
-    assert _table_codes(_section("생활지수")) == list(_ITEMS)
+def test_life_index_table_matches_sensor_codes_and_names() -> None:
+    """Scenario: 생활지수 표의 코드와 항목 이름은 센서를 만드는 코드·이름과 짝이 맞다."""
+    expected = [(code, names[0]) for code, names in _ITEMS.items()]
+    assert _table_rows(_section("생활지수")) == expected
 
 
 def test_manual_install_copies_whole_component_folder() -> None:
