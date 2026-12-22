@@ -1,11 +1,11 @@
 {
     "domain": "kweather",
     "name": "kweather",
-    "documentation": "https://github.com/miumida/kweather",
+    "documentation": "https://github.com/murianwind/kweather",
     "requirements": [],
     "dependencies": [],
     "codeowners": [
-        "@miumida"
+        "@murianwind"
     ],
     "config_flow": true,
     "version": "1.3.4",

@@ -5,7 +5,7 @@
 케이웨더 생활지수(K-Weather Living Jisu) Sensor 입니다.<br>
 - 검은별31님께서 쓰셨던 카페글(<https://cafe.naver.com/koreassistant/809>)을 보고 센서로 만들어 봤습니다.
 - 케이웨더 생활지수에서 제공되는 나들이, 빨래, 세차, 불조심, 운동, 공해, 부패, 자외선, 냉방, 난방, 불쾌, 감기지수 센서를 생성합니다.
-- miumida님이 만든 [kweather](https://github.com/miumida/kweather)를 이어받아 관리하는 저장소입니다.
+- miumida님이 만든 kweather(참조 링크 [3])를 이어받아 관리하는 저장소입니다.
 
 ![screenshot_1](img/Screenshot_1.png)<br>
 ![screenshot_2](img/Screenshot_2.png)<br>
@@ -13,25 +13,6 @@
 통합구성요소 적용<br>
 ![integrations_01](img/integrations_01.png)<br>
 ![integrations_02](img/integrations_02.png)<br>
-<br><br>
-## Version history
-| Version | Date        | 내용            |
-| :-----: | :---------: | ------------- |
-| v1.0.0    | 2020.03.03  | First version  |
-| v1.0.1    | 2020.03.04  | 공해지수 MDI 아이콘 변경  |
-| v1.0.2    | 2020.09.21  | 불쾌지수 MDI 아이콘 변경  |
-| v1.1.0    | 2020.10.28  | 통합구성요소 적용  |
-| v1.1.1    | 2020.11.10  | 통합구성요소 기기증가 오류 수정   |
-| v1.1.2    | 2020.11.26  | 통합구성요소 문구 수정   |
-| v1.1.3    | 2020.12.14  | 버전체계 변경에 따른 수정   |
-| v1.1.4    | 2021.03.05  | manifest.json 파일 version 정보 추가  |
-| v1.2.0    | 2021.04.08  | 통합구성요소 로직 수정 |
-| v1.2.1    | 2021.12.15  | Fixed bug |
-| v1.3.0    | 2022.09.24  | Renewal |
-| v1.3.1    | 2023.07.20  | DeviceEntryType -> entry_type |
-| v1.3.2    | 2023.07.29  | DeviceEntryType 원복 |
-| v1.3.4    | 2025.06.17  | Fixed bug |
-
 <br><br>
 ## Installation
 ### Manual
@@ -101,13 +82,8 @@
 <br><br>
 ## 참조 링크
 [1] 검은별31님의 우리나라 환경에 맞는 세차센서 사용하기(<https://cafe.naver.com/koreassistant/809>)<br>
-[2] 케이웨더 생활지수(<https://www.kweather.co.kr/forecast/forecast_living_jisu.html>)
-
-<br>
-
-#### Thanks your support!
-<a href="https://www.buymeacoffee.com/miumida" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/white_img.png" alt="Buy Me A Coffee"></a>
-
+[2] 케이웨더 생활지수(<https://www.kweather.co.kr/forecast/forecast_living_jisu.html>)<br>
+[3] miumida님의 원래 저장소 kweather(<https://github.com/miumida/kweather>)
 
 [version-shield]: https://img.shields.io/badge/dynamic/json?label=version&color=orange&url=https%3A%2F%2Fraw.githubusercontent.com%2Fmurianwind%2Fkweather%2Fmaster%2Fcustom_components%2Fkweather%2Fmanifest.json&query=%24.version
 [hakc-shield]: https://img.shields.io/badge/HAKC-Enjoy-blue.svg
