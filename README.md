@@ -85,5 +85,5 @@
 [2] 케이웨더 생활지수(<https://www.kweather.co.kr/forecast/forecast_living_jisu.html>)<br>
 [3] miumida님의 원래 저장소 kweather(<https://github.com/miumida/kweather>)
 
-[version-shield]: https://img.shields.io/badge/dynamic/json?label=version&color=orange&url=https%3A%2F%2Fraw.githubusercontent.com%2Fmurianwind%2Fkweather%2Fmaster%2Fcustom_components%2Fkweather%2Fmanifest.json&query=%24.version
+[version-shield]: https://img.shields.io/badge/dynamic/json?label=version&color=orange&url=https%3A%2F%2Fraw.githubusercontent.com%2Fmurianwind%2Fkweather%2Fmain%2Fcustom_components%2Fkweather%2Fmanifest.json&query=%24.version
 [hakc-shield]: https://img.shields.io/badge/HAKC-Enjoy-blue.svg
