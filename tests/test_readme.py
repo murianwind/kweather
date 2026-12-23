@@ -55,7 +55,7 @@ def test_version_badge_reads_manifest_version() -> None:
     badge = re.search(r"^\[version-shield\]: (\S+)$", README, re.MULTILINE)
     assert badge is not None
     url = unquote(badge[1])
-    assert "murianwind/kweather/master/custom_components/kweather/manifest.json" in url
+    assert "murianwind/kweather/main/custom_components/kweather/manifest.json" in url
     assert "query=$.version" in url
 
 
