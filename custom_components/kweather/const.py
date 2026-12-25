@@ -5,7 +5,7 @@ from typing import NamedTuple
 DOMAIN   = "kweather"
 PLATFORM = [ "sensor" ]
 
-SW_VERSION = "1.3.4"
+SW_VERSION = "1.3.5"
 MODEL   = "K-Weather 생활지수"
 MANUFAC = "Kweather"
 
