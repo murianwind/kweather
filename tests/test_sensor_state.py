@@ -17,8 +17,9 @@ from custom_components.kweather.const import BASE_URL, DOMAIN, _ITEMS, area_code
 
 AREA = "01"
 SYNCDATE_FORMAT = "%Y-%m-%d %H:%M:%S"
-# 'lundary', 'Discription'은 원래 철자 그대로다. 엔티티 ID와 속성 이름이라
-# 고치면 기존 사용자의 자동화가 깨지므로, 이 테스트가 그대로 유지되는지 지킨다.
+# 'lundary'는 원래 철자 그대로다. 엔티티 ID라 고치면 기존 사용자의 자동화가
+# 깨지므로, 이 테스트가 그대로 유지되는지 지킨다.
+# 응답의 'Discription'은 케이웨더 API의 키 이름이고, 속성 이름은 'description'이다.
 PICNIC = "sensor.kweather_picnic"
 LAUNDRY = "sensor.kweather_lundary"
 
@@ -53,7 +54,7 @@ async def test_sensor_shows_index_value_and_details(hass: HomeAssistant, aioclie
     assert state.state == "75"
     assert state.attributes["Name"] == "나들이"
     assert state.attributes["Factor"] == "75"
-    assert state.attributes["Discription"] == "나들이하기 좋은 날씨"
+    assert state.attributes["description"] == "나들이하기 좋은 날씨"
     datetime.strptime(state.attributes["syncdate"], SYNCDATE_FORMAT)
     assert state.attributes["icon"] == _ITEMS["picnic"][1]
 
@@ -65,8 +66,21 @@ async def test_missing_details_are_shown_as_dash(hass: HomeAssistant, aioclient_
     state = hass.states.get(LAUNDRY)
     assert state.state == "40"
     assert state.attributes["Name"] == "-"
-    assert state.attributes["Discription"] == "-"
+    assert state.attributes["description"] == "-"
     assert hass.states.get(PICNIC).state == "-"
+
+
+async def test_description_is_not_exposed_under_api_key_spelling(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 설명 속성은 'description' 하나이고 API 키 철자 'Discription'은 내보내지 않는다."""
+    await _given_installed_with(
+        hass, aioclient_mock, {"picnicFactor": "75", "picnicDiscription": "나들이하기 좋은 날씨"}
+    )
+
+    attributes = hass.states.get(PICNIC).attributes
+    assert "description" in attributes
+    assert "Discription" not in attributes
 
 
 async def test_refresh_shows_new_value_and_time(
