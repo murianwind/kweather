@@ -5,7 +5,7 @@ from typing import NamedTuple
 DOMAIN   = "kweather"
 PLATFORM = [ "sensor" ]
 
-SW_VERSION = "1.3.4"
+SW_VERSION = "1.3.5"
 MODEL   = "K-Weather 생활지수"
 MANUFAC = "Kweather"
 
@@ -65,8 +65,9 @@ _ITEMS  = {
     "influ"      : ["감기",   "mdi:emoticon-sick-outline"],
 }
 
+# 센서 속성 이름: API 응답 키의 항목 부분. 'Discription'은 케이웨더 API의 철자다.
 _ATTR = {
-    "Name",
-    "Factor",
-    "Discription",
+    "Name": "Name",
+    "Factor": "Factor",
+    "description": "Discription",
 }
