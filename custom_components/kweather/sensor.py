@@ -50,8 +50,8 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
 
         attr = {}
 
-        for key in _ATTR:
-            attr[key] = self.coordinator.data.get("{}{}".format(self._id, key), '-')
+        for name, key in _ATTR.items():
+            attr[name] = self.coordinator.data.get("{}{}".format(self._id, key), '-')
 
         attr["syncdate"] = self.coordinator.data.get("syncdate", '-')
 
