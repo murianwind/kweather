@@ -1,5 +1,4 @@
 """케이웨더 생활지수 API와 갱신 coordinator."""
-from datetime import datetime
 import logging
 import ssl
 
@@ -10,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from . import tls
 from .const import BASE_URL, CONF_AREA, DOMAIN, UPDATE_INTERVAL, _ITEMS, area_code
@@ -28,7 +28,7 @@ def async_create_coordinator(hass: HomeAssistant, entry: ConfigEntry) -> DataUpd
             raise UpdateFailed(f"[{DOMAIN}] Error communicating with API: {err}") from err
 
         data = dict(api.result)
-        data["syncdate"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        data["syncdate"] = dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
         return data
 
     return DataUpdateCoordinator(
@@ -88,7 +88,7 @@ class KWeatherAPI:
 
     async def _async_get(self, session, url):
         response = await session.get(
-            url, timeout=30, ssl=self._ssl_context or False
+            url, timeout=30, ssl=self._ssl_context or True
         )
         response.raise_for_status()
         return await response.json()

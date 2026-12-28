@@ -35,20 +35,18 @@ class kweatherSensor(CoordinatorEntity, SensorEntity):
         return _ITEMS[self._id][1]
 
     @property
-    def state(self):
+    def native_value(self):
+        """지수 값. 받지 못했으면 '-'."""
         return str(self.coordinator.data.get("{}{}".format(self._id, "Factor"), '-'))
-
-    @property
-    def unit_of_measurement(self):
-        """Return the unit of measurement of this sensor."""
-        return ""
 
 
     @property
     def extra_state_attributes(self):
         """Attributes."""
 
-        attr = {}
+        # 빈 단위 속성은 기록 화면의 표시를 지금처럼 두려고 내보낸다. native 단위로 주면
+        # 숫자 센서로 취급되어 '-' 값을 쓸 수 없으므로 일반 속성으로 둔다.
+        attr = {"unit_of_measurement": ""}
 
         for name, key in _ATTR.items():
             attr[name] = self.coordinator.data.get("{}{}".format(self._id, key), '-')
