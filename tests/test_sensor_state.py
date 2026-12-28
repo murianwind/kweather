@@ -83,10 +83,25 @@ async def test_description_is_not_exposed_under_api_key_spelling(
     assert "Discription" not in attributes
 
 
+async def test_value_is_given_as_native_value_and_unit_stays_empty(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Scenario: 센서 값은 SensorEntity의 native_value로 주고, 단위 속성은 빈 문자열 그대로다."""
+    await _given_installed_with(hass, aioclient_mock, {"lundaryFactor": "40"})
+
+    component = hass.data["entity_components"]["sensor"]
+    assert component.get_entity(LAUNDRY).native_value == "40"
+    assert component.get_entity(PICNIC).native_value == "-"
+    # 단위 속성이 없어지면 기록 화면의 표시가 달라질 수 있으므로 그대로 둔다
+    assert hass.states.get(LAUNDRY).attributes["unit_of_measurement"] == ""
+
+
 async def test_refresh_shows_new_value_and_time(
     hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory
 ) -> None:
     """Scenario: 한 시간 뒤 새 값을 받으면 상태와 받은 시각이 바뀐다."""
+    # Given Home Assistant의 시간대가 Asia/Seoul(UTC+9)이고 지금은 UTC 09:00이다
+    await hass.config.async_set_time_zone("Asia/Seoul")
     freezer.move_to("2026-12-15 09:00:00")
     await _given_installed_with(hass, aioclient_mock, {"picnicFactor": "75"})
     first = hass.states.get(PICNIC)
@@ -99,5 +114,6 @@ async def test_refresh_shows_new_value_and_time(
 
     state = hass.states.get(PICNIC)
     assert state.state == "30"
-    assert first.attributes["syncdate"] == "2026-12-15 09:00:00"
-    assert state.attributes["syncdate"] == "2026-12-15 10:00:01"
+    # And 받은 시각은 Home Assistant 시간대로 적힌다
+    assert first.attributes["syncdate"] == "2026-12-15 18:00:00"
+    assert state.attributes["syncdate"] == "2026-12-15 19:00:01"

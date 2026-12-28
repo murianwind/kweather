@@ -154,12 +154,19 @@ async def test_non_http_issuer_url_is_not_fetched(
     hass: HomeAssistant, pki: Pki, aioclient_mock
 ) -> None:
     """Scenario: http(s)가 아닌 발급자 주소(ldap 등)는 요청하지 않는다."""
-    leaf = pki.leaf
-    urls = tls.ca_issuer_urls(leaf)
-    assert urls == [AIA_URL]
-    assert tls.is_fetchable_url("ldap://ca.example.test/cn=ca") is False
-    assert tls.is_fetchable_url("file:///etc/passwd") is False
-    assert tls.is_fetchable_url(AIA_URL) is True
+    # Given 서버 인증서의 발급자 주소에 ldap, file, http 주소가 차례로 적혀 있다
+    other_urls = ("ldap://ca.example.test/cn=ca", "file:///etc/passwd")
+    leaf = pki.issue_leaf((*other_urls, AIA_URL))
+    for url in other_urls:
+        aioclient_mock.get(url, status=404)
+    aioclient_mock.get(AIA_URL, content=der(pki.intermediate))
+
+    # When 중간 인증서를 받는다
+    found = await tls.async_fetch_intermediates(async_get_clientsession(hass), leaf)
+
+    # Then http 주소만 요청해 중간 인증서를 받는다
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == [AIA_URL]
+    assert found == [pki.intermediate]
 
 
 async def test_declared_oversized_response_is_not_read(
