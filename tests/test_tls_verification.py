@@ -85,8 +85,11 @@ class FakeKWeatherServer:
         self._context = server_context(cert, key)
 
     def _handshake(self, client) -> None:
+        if client is False:
+            # 검증을 끈 요청은 어떤 인증서를 보여 줘도 통과한다.
+            return
         if not isinstance(client, ssl.SSLContext):
-            # ssl 인자가 없거나 True면 기본 검증(신뢰 목록만 사용)이다.
+            # ssl 인자가 없거나(None) True면 기본 검증(신뢰 목록만 사용)이다.
             client = ssl_util.create_client_context()
         try:
             handshake(client, self._context)
@@ -157,6 +160,7 @@ async def test_missing_intermediate_is_fetched_and_sensors_update(
 
     # Then 첫 요청은 기본 검증으로 실패하고, 두 번째 요청은 받아 온 설정으로 성공한다
     assert len(server.ssl_used) == 2
+    assert server.ssl_used[0] is True
     assert isinstance(server.ssl_used[1], ssl.SSLContext)
     # And 센서 12개가 API 값을 보여 준다
     assert _sensor_states(hass) == ["50"] * len(_ITEMS)
@@ -200,7 +204,9 @@ async def test_unverifiable_certificate_makes_sensors_unavailable(
     # 정기 갱신은 백그라운드 작업으로 돈다.
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    # Then 센서 12개 모두 사용할 수 없음으로 바뀐다
+    # Then 어느 요청도 인증서 검증을 끄지 않았다
+    assert False not in server.ssl_used
+    # And 센서 12개 모두 사용할 수 없음으로 바뀐다
     assert _sensor_states(hass) == [STATE_UNAVAILABLE] * len(_ITEMS)
     # And 인증서 검증 실패가 로그에 남는다
     assert "certificate verify failed" in caplog.text

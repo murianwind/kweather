@@ -88,7 +88,7 @@ class KWeatherAPI:
 
     async def _async_get(self, session, url):
         response = await session.get(
-            url, timeout=30, ssl=self._ssl_context or True
+            url, timeout=30, ssl=self._ssl_context or False
         )
         response.raise_for_status()
         return await response.json()

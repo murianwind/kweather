@@ -214,7 +214,7 @@ async def _async_fetch_issuer(
 ) -> list[x509.Certificate]:
     """cert의 발급자 주소를 앞에서부터 MAX_ISSUER_URLS개까지 시도해
     처음 받은 중간 인증서들을 돌려준다."""
-    urls = [url for url in ca_issuer_urls(cert) if is_fetchable_url(url)]
+    urls = ca_issuer_urls(cert)
     for url in urls[:MAX_ISSUER_URLS]:
         body = await _async_download(session, url)
         if body is None:
